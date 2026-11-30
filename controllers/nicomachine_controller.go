@@ -24,6 +24,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
@@ -1169,6 +1170,16 @@ func buildInstanceCreateRequest(
 
 	createReq.InfinibandInterfaces = buildInfiniBandInterfaces(nicoMachine.Spec, instanceTypeCapabilities)
 	createReq.NvLinkInterfaces = buildNVLinkInterfaces(nicoMachine.Spec, instanceTypeCapabilities)
+	if len(nicoMachine.Spec.DPUExtensionServiceDeployments) > 0 {
+		deployments := make([]nicosdk.DpuExtensionServiceDeploymentRequest, 0, len(nicoMachine.Spec.DPUExtensionServiceDeployments))
+		for _, deployment := range nicoMachine.Spec.DPUExtensionServiceDeployments {
+			req := nicosdk.NewDpuExtensionServiceDeploymentRequest()
+			req.SetDpuExtensionServiceId(deployment.DPUExtensionServiceID)
+			req.SetVersion(deployment.Version)
+			deployments = append(deployments, *req)
+		}
+		createReq.SetDpuExtensionServiceDeployments(deployments)
+	}
 
 	labels := mergeLabels(
 		map[string]string{
@@ -1334,6 +1345,7 @@ func (r *NicoMachineReconciler) machineCredentialsSecretKeys(object client.Objec
 func (r *NicoMachineReconciler) SetupWithManager(
 	ctx context.Context,
 	mgr ctrl.Manager,
+	options controller.Options,
 	wrappers ...func(reconcile.Reconciler) reconcile.Reconciler,
 ) error {
 	if r.Recorder == nil {
@@ -1386,6 +1398,7 @@ func (r *NicoMachineReconciler) SetupWithManager(
 
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&infrav1.NicoMachine{}).
+		WithOptions(options).
 		WithEventFilter(predicates.ResourceHasFilterLabel(mgr.GetScheme(), log, r.WatchFilterValue)).
 		// When a control-plane machine claims shared instance-type capacity, wake
 		// unscheduled machines using the same instance type so they can retry promptly.
