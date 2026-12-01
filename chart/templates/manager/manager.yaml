@@ -51,9 +51,6 @@ spec:
         {{- end }}
         {{- end }}
     spec:
-      {{- with .Values.manager.topologySpreadConstraints }}
-      topologySpreadConstraints: {{ toYaml . | nindent 10 }}
-      {{- end }}
       {{- with .Values.manager.priorityClassName }}
       priorityClassName: {{ . | quote }}
       {{- end }}
@@ -146,6 +143,9 @@ spec:
       serviceAccountName: {{ include "cluster-api-provider-nico.serviceAccountName" . }}
       {{- if and (hasKey .Values.manager "terminationGracePeriodSeconds") (ne .Values.manager.terminationGracePeriodSeconds nil) }}
       terminationGracePeriodSeconds: {{ .Values.manager.terminationGracePeriodSeconds }}
+      {{- end }}
+      {{- with .Values.manager.topologySpreadConstraints }}
+      topologySpreadConstraints: {{ toYaml . | nindent 10 }}
       {{- end }}
       volumes:
         {{- if .Values.manager.extraVolumes }}

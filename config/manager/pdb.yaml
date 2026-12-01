@@ -1,0 +1,19 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: controller-manager
+  namespace: capnico-system
+  labels:
+    control-plane: controller-manager
+    app.kubernetes.io/name: cluster-api-provider-nico
+spec:
+  # maxUnavailable rather than minAvailable: a Deployment scaled down to one
+  # replica still allows the eviction, so the budget never makes a node
+  # undrainable.
+  maxUnavailable: 1
+  # Evicting a pod that is not Ready cannot reduce webhook availability, so a
+  # crash-looping rollout does not block node drains either.
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  selector:
+    matchLabels:
+      control-plane: controller-manager
