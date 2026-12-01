@@ -804,8 +804,11 @@ func observeFailureDomain(
 	}
 
 	if machineErr != nil {
-		observed := nicoMachine.Status.FailureDomain
-		if requestedDomain != "" && (observed == "" || machineID != nicoMachine.Status.MachineID) {
+		var observed string
+		if machineID == nicoMachine.Status.MachineID {
+			observed = nicoMachine.Status.FailureDomain
+		}
+		if requestedDomain != "" && observed == "" {
 			return "", machineErr
 		}
 		outcome = "not_available"
