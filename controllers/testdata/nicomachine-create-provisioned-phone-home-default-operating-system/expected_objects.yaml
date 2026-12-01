@@ -93,6 +93,7 @@ items:
     addresses:
     - address: 10.0.0.10
       type: InternalIP
+    attemptedFailureDomain: fd-a
     conditions:
     - lastTransitionTime: "1970-01-01T00:00:00Z"
       message: ""

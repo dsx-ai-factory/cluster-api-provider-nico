@@ -316,6 +316,7 @@ func (r *NicoMachineReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		}
 
 		failureDomain := ownerMachine.Spec.FailureDomain
+		nicoMachine.Status.AttemptedFailureDomain = failureDomain
 		log.Info("creating NICo instance", "failureDomain", failureDomain)
 		createCtx, createSpan := telemetry.StartStage(ctx, "capnico.create_instance")
 		instance, err := nicoClient.CreateInstance(createCtx, *createReq, nico.InstancePlacement{

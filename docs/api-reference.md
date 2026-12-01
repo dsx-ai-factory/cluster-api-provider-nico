@@ -447,6 +447,7 @@ The status records what the provider observed about the backing instance.
 | `tpmEkPubHash` | string | The TPM EK public hash for this machine. |
 | `addresses` | list | The addresses observed on the backing instance. |
 | `failureDomain` | string | The domain NICo reports the backing instance was placed in. |
+| `attemptedFailureDomain` | string | The domain the latest instance create requested. Compare it to `Machine.spec.failureDomain` to tell whether a placement failure refers to the current domain. |
 
 For a minimal manifest, refer to
 [`infrastructure_v1alpha1_nicomachine.yaml`](https://github.com/dsx-ai-factory/cluster-api-provider-nico/blob/main/config/samples/infrastructure_v1alpha1_nicomachine.yaml).

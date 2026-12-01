@@ -385,6 +385,11 @@ spec:
                   - type
                   type: object
                 type: array
+              attemptedFailureDomain:
+                description: AttemptedFailureDomain is the failure domain the latest
+                  instance create requested.
+                maxLength: 256
+                type: string
               conditions:
                 description: Conditions describes the current machine state.
                 items:
