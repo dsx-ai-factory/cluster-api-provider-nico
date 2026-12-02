@@ -451,6 +451,42 @@ The status records what the provider observed about the backing instance.
 For a minimal manifest, refer to
 [`infrastructure_v1alpha1_nicomachine.yaml`](https://github.com/dsx-ai-factory/cluster-api-provider-nico/blob/main/config/samples/infrastructure_v1alpha1_nicomachine.yaml).
 
+### Upgrading the Failure Domain Status
+
+Earlier releases store `status.failureDomain` as a string. This release stores
+it as an object with `observed` and `attempted` fields. The new manager cannot
+read a `NicoMachine` that still holds the string, so it cannot reconcile that
+machine. Clear the stored value before you upgrade:
+
+1. Stop the CAPNICo manager. A running older manager writes the string back.
+
+   ```sh
+   kubectl scale deployment <manager-deployment> -n <manager-namespace> --replicas=0
+   ```
+
+2. Clear `status.failureDomain` on every `NicoMachine`.
+
+   ```sh
+   kubectl patch nicomachine <name> -n <namespace> --subresource=status --type=merge \
+     -p '{"status":{"failureDomain":null}}'
+   ```
+
+3. Check that no `NicoMachine` still holds a value.
+
+   ```sh
+   kubectl get nicomachines -A -o jsonpath='{range .items[?(@.status.failureDomain)]}{.metadata.namespace}/{.metadata.name}{"\n"}{end}'
+   ```
+
+4. Upgrade the CRDs and the manager, and start the manager.
+
+The manager repopulates `observed` on the first reconcile. It sets `attempted`
+on the next instance create, so it stays empty for machines that already have
+an instance. Read `status.failureDomain.observed` where you read
+`status.failureDomain` before.
+
+Before you downgrade to a release without the object, repeat steps 1 through 3.
+An older manager cannot read the object form.
+
 ## NicoMachineTemplate
 
 `NicoMachineTemplate` is namespaced and uses the short name `nicomt`. It has no
