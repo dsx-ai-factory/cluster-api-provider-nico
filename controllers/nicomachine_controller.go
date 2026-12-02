@@ -373,6 +373,8 @@ func (r *NicoMachineReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 			r.instanceEvent(&nicoMachine, "InstanceAdopted", "Adopt", fmt.Sprintf("Adopted NICo instance %s", instance.GetId()))
 		}
 		r.recordInstanceStatusEvents(ctx, &nicoMachine, instance)
+		// Replace any failure reason from an earlier attempt.
+		setInstanceNotReady(&nicoMachine, instance)
 
 		// Written before the first poll, so a restart resumes this instance rather
 		// than creating a second one for the same Machine.
@@ -503,7 +505,7 @@ func (r *NicoMachineReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 	instanceReady := nico.IsReady(instance)
 	if !instanceReady {
 		log.V(1).Info("NICo instance not ready", "instanceID", nicoMachine.Status.InstanceID, "machineID", nicoMachine.Status.MachineID, "instanceStatus", nico.InstanceStatus(instance))
-		setMachineProvisionedFalse(&nicoMachine, infrav1.InstanceNotReadyReason, fmt.Sprintf("Instance status is %s", nico.InstanceStatus(instance)))
+		setInstanceNotReady(&nicoMachine, instance)
 	} else {
 		log.V(1).Info("reconciled NicoMachine", "instanceID", nicoMachine.Status.InstanceID, "machineID", nicoMachine.Status.MachineID)
 		setMachineProvisionedTrue(&nicoMachine, infrav1.InstanceReadyReason)
@@ -1012,6 +1014,10 @@ func setMachineProvisionedFalse(nicoMachine *infrav1.NicoMachine, reason, messag
 		Reason:  reason,
 		Message: message,
 	})
+}
+
+func setInstanceNotReady(nicoMachine *infrav1.NicoMachine, instance *nicosdk.Instance) {
+	setMachineProvisionedFalse(nicoMachine, infrav1.InstanceNotReadyReason, fmt.Sprintf("Instance status is %s", nico.InstanceStatus(instance)))
 }
 
 func setMachineProvisionedTrue(nicoMachine *infrav1.NicoMachine, reason string) {
