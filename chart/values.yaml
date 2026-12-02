@@ -18,7 +18,20 @@ manager:
   ##
   enabled: true
 
-  replicas: 1
+  ## Controller replicas. The NicoMachineTemplate admission webhook fails
+  ## closed and every replica serves it, so keep at least 2 to admit template
+  ## writes while one pod is drained, evicted, or replaced. Only the leader
+  ## reconciles.
+  ##
+  replicas: 2
+
+  ## PodDisruptionBudget for the controller pods (maxUnavailable: 1).
+  ## It renders only when replicas is greater than 1. Set enabled to false if
+  ## you ship your own budget for these pods: the eviction API refuses to
+  ## evict a pod that two budgets select.
+  ##
+  podDisruptionBudget:
+    enabled: true
 
   image:
     repository: controller
@@ -100,8 +113,20 @@ manager:
   # priorityClassName: ""
 
   ## Topology spread constraints
+  ## The default prefers one replica per node so a single node failure or
+  ## drain cannot remove every webhook endpoint. It is soft, so a single-node
+  ## cluster still schedules every replica. matchLabelKeys spreads each rollout
+  ## revision on its own. Set to [] to disable.
   ##
-  # topologySpreadConstraints: []
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          control-plane: controller-manager
+      matchLabelKeys:
+        - pod-template-hash
 
   ## Termination grace period seconds
   ##
