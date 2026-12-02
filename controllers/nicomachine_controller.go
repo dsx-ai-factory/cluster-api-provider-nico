@@ -660,6 +660,7 @@ func (r *NicoMachineReconciler) releaseInstance(ctx context.Context, nicoClient 
 		nicoMachine.Status.InstanceID = ""
 		return true, nil
 	case nico.IsTerminating(instance):
+		setMachineProvisionedFalse(nicoMachine, infrav1.InstanceNotReadyReason, fmt.Sprintf("Instance status is %s", nico.InstanceStatus(instance)))
 		log.V(1).Info("waiting for NICo instance teardown", "instanceID", instanceID, "status", nico.InstanceStatus(instance))
 		return false, nil
 	}
