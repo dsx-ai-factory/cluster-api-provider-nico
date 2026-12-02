@@ -26,6 +26,7 @@ import (
 
 	infrav1 "github.com/dsx-ai-factory/cluster-api-provider-nico/api/v1alpha1"
 	"github.com/dsx-ai-factory/cluster-api-provider-nico/controllers"
+	"github.com/dsx-ai-factory/cluster-api-provider-nico/internal/migration"
 	"github.com/dsx-ai-factory/cluster-api-provider-nico/internal/nico"
 	"github.com/dsx-ai-factory/cluster-api-provider-nico/internal/telemetry"
 	"github.com/dsx-ai-factory/cluster-api-provider-nico/internal/webhooks"
@@ -166,7 +167,7 @@ func main() {
 
 	// Must finish before any controller starts: a stored scalar status.failureDomain
 	// from an earlier release cannot be decoded by the NicoMachine informer.
-	if err := controllers.MigrateFailureDomainStatus(ctx, mgr.GetClient(), watchNamespace); err != nil {
+	if err := migration.MigrateFailureDomainStatus(ctx, mgr.GetClient(), watchNamespace); err != nil {
 		setupLog.Error(err, "unable to migrate NicoMachine failure domain status")
 		os.Exit(1)
 	}

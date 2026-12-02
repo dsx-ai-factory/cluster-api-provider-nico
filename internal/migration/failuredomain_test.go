@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-package controllers
+package migration
 
 import (
 	"context"
@@ -82,7 +82,7 @@ func TestMigrateFailureDomainStatusUpgrade(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, environment.Stop()) })
 
-	raw, err := os.ReadFile(filepath.Join("..", "config", "crd", "bases", "infrastructure.cluster.x-k8s.io_nicomachines.yaml"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "config", "crd", "bases", "infrastructure.cluster.x-k8s.io_nicomachines.yaml"))
 	require.NoError(t, err)
 	current := &unstructured.Unstructured{}
 	require.NoError(t, yaml.Unmarshal(raw, &current.Object))
