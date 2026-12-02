@@ -164,6 +164,13 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Must finish before any controller starts: a stored scalar status.failureDomain
+	// from an earlier release cannot be decoded by the NicoMachine informer.
+	if err := controllers.MigrateFailureDomainStatus(ctx, mgr.GetClient(), watchNamespace); err != nil {
+		setupLog.Error(err, "unable to migrate NicoMachine failure domain status")
+		os.Exit(1)
+	}
+
 	// Set up first, so a missing NicoIdentity CRD fails this controller's setup rather than another's.
 	if err := (&controllers.NicoIdentityReconciler{
 		Client:           mgr.GetClient(),

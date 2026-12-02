@@ -454,18 +454,25 @@ For a minimal manifest, refer to
 ### Upgrading the Failure Domain Status
 
 Earlier releases store `status.failureDomain` as a string. This release stores
-it as an object with `observed` and `attempted` fields. The new manager cannot
-read a `NicoMachine` that still holds the string, so it cannot reconcile that
-machine. Clear the stored value before you upgrade:
+it as an object with `observed` and `attempted` fields.
 
-1. Stop the CAPNICo manager. A running older manager writes the string back.
+The manager converts the old form when it starts, before any controller runs.
+It rewrites each stored string to `status.failureDomain.observed` and removes an
+empty string. The conversion is idempotent and needs no action from you.
+`attempted` stays empty until the next instance create for that machine. Read
+`status.failureDomain.observed` where you read `status.failureDomain` before.
+
+An older manager cannot read the object form. Before you downgrade to a release
+without the object, clear the field on every `NicoMachine`:
+
+1. Stop the CAPNICo manager. A running manager writes the object back.
 
    ```sh
    kubectl scale deployment <manager-deployment> -n <manager-namespace> --replicas=0
    ```
 
 2. Wait for the manager pods to terminate. A terminating pod keeps
-   reconciling until it exits, so it can still write the string back.
+   reconciling until it exits.
 
    ```sh
    kubectl wait --for=delete pod -l control-plane=controller-manager \
@@ -485,15 +492,7 @@ machine. Clear the stored value before you upgrade:
    kubectl get nicomachines -A -o jsonpath='{range .items[?(@.status.failureDomain)]}{.metadata.namespace}/{.metadata.name}{"\n"}{end}'
    ```
 
-5. Upgrade the CRDs and the manager, and start the manager.
-
-The manager repopulates `observed` on the first reconcile that reads the
-assigned NICo machine successfully. It sets `attempted` on the next instance
-create, so it stays empty for machines that already have an instance. Read
-`status.failureDomain.observed` where you read `status.failureDomain` before.
-
-Before you downgrade to a release without the object, repeat steps 1 through 4.
-An older manager cannot read the object form.
+5. Deploy the older CRDs and manager.
 
 ## NicoMachineTemplate
 
