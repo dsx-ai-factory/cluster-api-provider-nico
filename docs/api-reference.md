@@ -464,27 +464,35 @@ machine. Clear the stored value before you upgrade:
    kubectl scale deployment <manager-deployment> -n <manager-namespace> --replicas=0
    ```
 
-2. Clear `status.failureDomain` on every `NicoMachine`.
+2. Wait for the manager pods to terminate. A terminating pod keeps
+   reconciling until it exits, so it can still write the string back.
+
+   ```sh
+   kubectl wait --for=delete pod -l control-plane=controller-manager \
+     -n <manager-namespace> --timeout=120s
+   ```
+
+3. Clear `status.failureDomain` on every `NicoMachine`.
 
    ```sh
    kubectl patch nicomachine <name> -n <namespace> --subresource=status --type=merge \
      -p '{"status":{"failureDomain":null}}'
    ```
 
-3. Check that no `NicoMachine` still holds a value.
+4. Check that no `NicoMachine` still holds a value.
 
    ```sh
    kubectl get nicomachines -A -o jsonpath='{range .items[?(@.status.failureDomain)]}{.metadata.namespace}/{.metadata.name}{"\n"}{end}'
    ```
 
-4. Upgrade the CRDs and the manager, and start the manager.
+5. Upgrade the CRDs and the manager, and start the manager.
 
-The manager repopulates `observed` on the first reconcile. It sets `attempted`
-on the next instance create, so it stays empty for machines that already have
-an instance. Read `status.failureDomain.observed` where you read
-`status.failureDomain` before.
+The manager repopulates `observed` on the first reconcile that reads the
+assigned NICo machine successfully. It sets `attempted` on the next instance
+create, so it stays empty for machines that already have an instance. Read
+`status.failureDomain.observed` where you read `status.failureDomain` before.
 
-Before you downgrade to a release without the object, repeat steps 1 through 3.
+Before you downgrade to a release without the object, repeat steps 1 through 4.
 An older manager cannot read the object form.
 
 ## NicoMachineTemplate
