@@ -5,4 +5,5 @@ metadata:
   namespace: default
 status:
   machineID: machine-id-1
-  failureDomain: fd-a
+  failureDomain:
+    observed: fd-a

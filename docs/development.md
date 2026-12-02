@@ -44,7 +44,7 @@ in `examples/cluster-fake.yaml`, are the whole failure-domain path:
 kubectl get nicocluster demo -o jsonpath='{.status.failureDomains[*].name}'
 # rack-group-a rack-group-b
 
-kubectl get nicomachine demo-cp-0 -o jsonpath='{.status.failureDomain}/{.status.machineID}'
+kubectl get nicomachine demo-cp-0 -o jsonpath='{.status.failureDomain.observed}/{.status.machineID}'
 # rack-group-b/machine-rack-b-1
 ```
 

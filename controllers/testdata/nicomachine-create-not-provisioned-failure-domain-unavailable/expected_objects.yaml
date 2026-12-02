@@ -85,7 +85,6 @@ items:
     - subnetID: subnet-1
     vpcID: vpc-1
   status:
-    attemptedFailureDomain: fd-a
     conditions:
     - lastTransitionTime: "1970-01-01T00:00:00Z"
       message: '* MachineProvisioned: failure domain "fd-a": requested failure domain
@@ -131,4 +130,6 @@ items:
       reason: NotSynced
       status: "False"
       type: Synced
+    failureDomain:
+      attempted: fd-a
 metadata: {}

@@ -237,6 +237,23 @@ type NicoMachineInitializationStatus struct {
 	Provisioned *bool `json:"provisioned,omitempty"`
 }
 
+// NicoMachineFailureDomainStatus records the failure domains of a NicoMachine.
+// +kubebuilder:validation:MinProperties=1
+type NicoMachineFailureDomainStatus struct {
+	// Observed is the domain NICo reports the backing instance was placed in.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=256
+	Observed string `json:"observed,omitempty"`
+
+	// Attempted is the domain the latest instance create requested. NICo may not
+	// have placed an instance yet, so it can be set while Observed is empty.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=256
+	Attempted string `json:"attempted,omitempty"`
+}
+
 // NicoMachineRebootStatus records the latest annotation-driven reboot request.
 // Reconcile persists dispatched phases after the NICo power call. A failed
 // status patch can cause the action to be repeated.
@@ -335,16 +352,10 @@ type NicoMachineStatus struct {
 	// +optional
 	Addresses []clusterv1.MachineAddress `json:"addresses,omitempty"`
 
-	// FailureDomain is the domain NICo reports the backing instance was placed in.
+	// FailureDomain records where NICo placed the backing instance and which
+	// domain the latest instance create requested.
 	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=256
-	FailureDomain string `json:"failureDomain,omitempty"`
-
-	// AttemptedFailureDomain is the failure domain the latest instance create requested.
-	// +optional
-	// +kubebuilder:validation:MaxLength=256
-	AttemptedFailureDomain string `json:"attemptedFailureDomain,omitempty"`
+	FailureDomain NicoMachineFailureDomainStatus `json:"failureDomain,omitempty,omitzero"`
 }
 
 // +kubebuilder:object:root=true

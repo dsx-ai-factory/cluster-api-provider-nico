@@ -316,7 +316,7 @@ func (r *NicoMachineReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		}
 
 		failureDomain := ownerMachine.Spec.FailureDomain
-		nicoMachine.Status.AttemptedFailureDomain = failureDomain
+		nicoMachine.Status.FailureDomain.Attempted = failureDomain
 		log.Info("creating NICo instance", "failureDomain", failureDomain)
 		createCtx, createSpan := telemetry.StartStage(ctx, "capnico.create_instance")
 		instance, err := nicoClient.CreateInstance(createCtx, *createReq, nico.InstancePlacement{
@@ -806,7 +806,7 @@ func observeFailureDomain(
 	if machineErr != nil {
 		var observed string
 		if machineID == nicoMachine.Status.MachineID {
-			observed = nicoMachine.Status.FailureDomain
+			observed = nicoMachine.Status.FailureDomain.Observed
 		}
 		if requestedDomain != "" && observed == "" {
 			return "", machineErr
@@ -859,7 +859,7 @@ func setObservedTopology(
 	nicoMachine.Status.MachineID = instance.GetMachineId()
 	nicoMachine.Status.SiteID = instance.GetSiteId()
 	nicoMachine.Status.VPCID = instance.GetVpcId()
-	nicoMachine.Status.FailureDomain = failureDomain
+	nicoMachine.Status.FailureDomain.Observed = failureDomain
 	nicoMachine.Status.SiteName = ""
 	nicoMachine.Status.VPCName = ""
 
