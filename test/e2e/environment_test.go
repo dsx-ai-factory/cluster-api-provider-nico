@@ -110,11 +110,11 @@ func (e *Environment) Start() {
 	_, err = utils.Run(cmd)
 	Expect(err).NotTo(HaveOccurred(), "Failed to mount the Docker socket into the fake NICo API")
 
-	By("waiting for the fake NICo API to be available")
-	cmd = e.Kubectl("wait", "deployment/fake-nico-api",
-		"-n", "fake-nico-api", "--for", "condition=Available", "--timeout", "2m")
+	By("waiting for the Docker-backed fake NICo API rollout to complete")
+	cmd = e.Kubectl("rollout", "status", "deployment/fake-nico-api",
+		"-n", "fake-nico-api", "--timeout=2m")
 	_, err = utils.Run(cmd)
-	Expect(err).NotTo(HaveOccurred(), "fake NICo API did not become available")
+	Expect(err).NotTo(HaveOccurred(), "fake NICo API rollout did not complete")
 	By("installing shared e2e resources")
 	_, err = utils.Run(e.Kubectl("apply", "-f", sharedResourcesPath))
 	Expect(err).NotTo(HaveOccurred())
