@@ -380,6 +380,11 @@ spec:
                   - type
                   type: object
                 type: array
+              attemptedFailureDomain:
+                description: AttemptedFailureDomain is the failure domain the latest
+                  instance create requested.
+                maxLength: 256
+                type: string
               conditions:
                 description: Conditions describes the current machine state.
                 items:
@@ -442,25 +447,11 @@ spec:
                 - type
                 x-kubernetes-list-type: map
               failureDomain:
-                description: |-
-                  FailureDomain records where NICo placed the backing instance and which
-                  domain the latest instance create requested.
-                minProperties: 1
-                properties:
-                  attempted:
-                    description: |-
-                      Attempted is the domain the latest instance create requested. NICo may not
-                      have placed an instance yet, so it can be set while Observed is empty.
-                    maxLength: 256
-                    minLength: 1
-                    type: string
-                  observed:
-                    description: Observed is the domain NICo reports the backing instance
-                      was placed in.
-                    maxLength: 256
-                    minLength: 1
-                    type: string
-                type: object
+                description: FailureDomain is the domain NICo reports the backing
+                  instance was placed in.
+                maxLength: 256
+                minLength: 1
+                type: string
               initialization:
                 description: Initialization provides provisioning observations for
                   the backing instance.

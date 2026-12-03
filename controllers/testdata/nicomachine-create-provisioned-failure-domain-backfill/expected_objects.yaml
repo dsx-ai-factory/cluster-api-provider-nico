@@ -129,8 +129,7 @@ items:
       reason: Synced
       status: "True"
       type: Synced
-    failureDomain:
-      observed: fd-a
+    failureDomain: fd-a
     initialization:
       provisioned: true
     instanceID: seeded-1

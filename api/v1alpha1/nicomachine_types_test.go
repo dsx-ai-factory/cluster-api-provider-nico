@@ -226,11 +226,11 @@ func TestNicoMachineStatusTopologyFieldsRoundTrip(t *testing.T) {
 }
 
 func TestNicoMachineStatusFailureDomainRoundTrip(t *testing.T) {
-	status := NicoMachineStatus{FailureDomain: NicoMachineFailureDomainStatus{Observed: "fd-a", Attempted: "fd-b"}}
+	status := NicoMachineStatus{FailureDomain: "fd-a"}
 
 	b, err := json.Marshal(status)
 	require.NoError(t, err)
-	require.Contains(t, string(b), `"failureDomain":{"observed":"fd-a","attempted":"fd-b"}`)
+	require.Contains(t, string(b), `"failureDomain":"fd-a"`)
 
 	var got NicoMachineStatus
 	require.NoError(t, json.Unmarshal(b, &got))

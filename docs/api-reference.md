@@ -446,53 +446,11 @@ The status records what the provider observed about the backing instance.
 | `vpcID`, `vpcName` | string | The observed VPC for this machine. |
 | `tpmEkPubHash` | string | The TPM EK public hash for this machine. |
 | `addresses` | list | The addresses observed on the backing instance. |
-| `failureDomain` | object | The failure domains of this machine. It holds `observed`, the domain NICo reports the backing instance was placed in, and `attempted`, the domain the latest instance create requested. Compare `attempted` to `Machine.spec.failureDomain` to tell whether a placement failure refers to the current domain. |
+| `failureDomain` | string | The domain NICo reports the backing instance was placed in. |
+| `attemptedFailureDomain` | string | The domain the latest instance create requested. Compare it to `Machine.spec.failureDomain` to tell whether a placement failure refers to the current domain. |
 
 For a minimal manifest, refer to
 [`infrastructure_v1alpha1_nicomachine.yaml`](https://github.com/dsx-ai-factory/cluster-api-provider-nico/blob/main/config/samples/infrastructure_v1alpha1_nicomachine.yaml).
-
-### Upgrading the Failure Domain Status
-
-Earlier releases store `status.failureDomain` as a string. This release stores
-it as an object with `observed` and `attempted` fields.
-
-The manager converts the old form when it starts, before any controller runs.
-It rewrites each stored string to `status.failureDomain.observed` and removes an
-empty string. The conversion is idempotent and needs no action from you.
-`attempted` stays empty until the next instance create for that machine. Read
-`status.failureDomain.observed` where you read `status.failureDomain` before.
-
-An older manager cannot read the object form. Before you downgrade to a release
-without the object, clear the field on every `NicoMachine`:
-
-1. Stop the CAPNICo manager. A running manager writes the object back.
-
-   ```sh
-   kubectl scale deployment <manager-deployment> -n <manager-namespace> --replicas=0
-   ```
-
-2. Wait for the manager pods to terminate. A terminating pod keeps
-   reconciling until it exits.
-
-   ```sh
-   kubectl wait --for=delete pod -l control-plane=controller-manager \
-     -n <manager-namespace> --timeout=120s
-   ```
-
-3. Clear `status.failureDomain` on every `NicoMachine`.
-
-   ```sh
-   kubectl patch nicomachine <name> -n <namespace> --subresource=status --type=merge \
-     -p '{"status":{"failureDomain":null}}'
-   ```
-
-4. Check that no `NicoMachine` still holds a value.
-
-   ```sh
-   kubectl get nicomachines -A -o jsonpath='{range .items[?(@.status.failureDomain)]}{.metadata.namespace}/{.metadata.name}{"\n"}{end}'
-   ```
-
-5. Deploy the older CRDs and manager.
 
 ## NicoMachineTemplate
 

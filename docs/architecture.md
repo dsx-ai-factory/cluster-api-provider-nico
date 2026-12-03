@@ -224,7 +224,7 @@ sequenceDiagram
     NICo-->>NMC: created instance with assigned machineId
     NMC->>NICo: Get Machine(instance.machineId)
     NICo-->>NMC: assigned Machine and labels
-    NMC->>NMC: set NicoMachine.status.failureDomain.observed
+    NMC->>NMC: set NicoMachine.status.failureDomain
 ```
 
 CAPNICo never chooses the domain itself. It publishes the label-derived choices
@@ -295,7 +295,7 @@ and no object this controller watches changes at that moment.
 
 NICo enforces the selector inside the create transaction, so drift found after a
 correct placement means a label changed afterward. That drift is reported on
-the `FailureDomainDrifted` condition and in `status.failureDomain.observed`. It does not
+the `FailureDomainDrifted` condition and in `status.failureDomain`. It does not
 fail provisioning, because the instance is running, and marking it unavailable
 would invite a `MachineHealthCheck` to delete a healthy node over a label edit.
 

@@ -316,7 +316,7 @@ func (r *NicoMachineReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		}
 
 		failureDomain := ownerMachine.Spec.FailureDomain
-		nicoMachine.Status.FailureDomain.Attempted = failureDomain
+		nicoMachine.Status.AttemptedFailureDomain = failureDomain
 		log.Info("creating NICo instance", "failureDomain", failureDomain)
 		createCtx, createSpan := telemetry.StartStage(ctx, "capnico.create_instance")
 		instance, err := nicoClient.CreateInstance(createCtx, *createReq, nico.InstancePlacement{
@@ -430,15 +430,8 @@ func (r *NicoMachineReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 
 	r.recordInstanceStatusEvents(ctx, &nicoMachine, instance)
 
-	// The physical machine is read on every reconcile so label changes surface.
-	var machine *nicosdk.Machine
-	var machineErr error
-	if machineID := instance.GetMachineId(); machineID != "" {
-		machine, machineErr = nicoClient.GetMachine(ctx, machineID)
-	}
-
 	requestedDomain := ownerMachine.Spec.FailureDomain
-	observedDomain, err := observeFailureDomain(ctx, &nicoMachine, nicoCluster.Spec.FailureDomainLabelKey, instance, requestedDomain, machine, machineErr)
+	observedDomain, err := observeFailureDomain(ctx, nicoClient, &nicoMachine, nicoCluster.Spec.FailureDomainLabelKey, instance, requestedDomain)
 	if err != nil {
 		setMachineProvisionedFalse(&nicoMachine, nicoErrorReason(err, infrav1.FailureDomainVerificationFailedReason), err.Error())
 		return ctrl.Result{}, fmt.Errorf("failed to verify machine failure domain: %w", err)
@@ -464,7 +457,7 @@ func (r *NicoMachineReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		}
 	}
 	setObservedTopology(&nicoMachine, instance, observedDomain, site, vpc)
-	if err := setObservedPrimaryDPUMachineID(&nicoMachine, instance, machine, machineErr); err != nil {
+	if err := setObservedPrimaryDPUMachineID(ctx, nicoClient, &nicoMachine, instance); err != nil {
 		// DPU attachment metadata is optional infrastructure state. Consumers that
 		// require it decide whether its absence should block their own workflow.
 		log.Error(err, "failed to observe primary DPU machine ID", "machineID", instance.GetMachineId())
@@ -785,17 +778,15 @@ func (r *NicoMachineReconciler) machineHealthIssue(ctx context.Context, ownerMac
 }
 
 // observeFailureDomain returns the failure domain NICo currently reports for the
-// assigned machine. When the machine read failed, it keeps the last observation
-// for the same machine rather than fail a running instance. With no such
-// observation, a requested domain cannot be verified and the read error is returned.
+// assigned machine. If NICo cannot be read, it keeps the last observation for the
+// same machine; with none, a requested domain cannot be verified.
 func observeFailureDomain(
 	ctx context.Context,
+	nicoClient nico.API,
 	nicoMachine *infrav1.NicoMachine,
 	labelKey string,
 	instance *nicosdk.Instance,
 	requestedDomain string,
-	machine *nicosdk.Machine,
-	machineErr error,
 ) (domain string, retErr error) {
 	ctx, span := telemetry.StartStage(ctx, "capnico.observe_placement")
 	outcome := "observed"
@@ -806,33 +797,35 @@ func observeFailureDomain(
 		return "", nil
 	}
 
-	if machineErr != nil {
+	machine, err := nicoClient.GetMachine(ctx, machineID)
+	if err != nil {
 		var observed string
 		if machineID == nicoMachine.Status.MachineID {
-			observed = nicoMachine.Status.FailureDomain.Observed
+			observed = nicoMachine.Status.FailureDomain
 		}
 		if requestedDomain != "" && observed == "" {
-			return "", machineErr
+			return "", err
 		}
 		outcome = "not_available"
-		ctrl.LoggerFrom(ctx).Error(machineErr, "failed to get NICo machine for topology", "machineID", machineID)
+		ctrl.LoggerFrom(ctx).Error(err, "failed to get NICo machine for topology", "machineID", machineID)
 		return observed, nil
 	}
 	return nico.MachineFailureDomain(machine, labelKey), nil
 }
 
-func setObservedPrimaryDPUMachineID(nicoMachine *infrav1.NicoMachine, instance *nicosdk.Instance, machine *nicosdk.Machine, machineErr error) error {
+func setObservedPrimaryDPUMachineID(ctx context.Context, nicoClient nico.API, nicoMachine *infrav1.NicoMachine, instance *nicosdk.Instance) error {
 	machineID := instance.GetMachineId()
 	if machineID == "" {
 		nicoMachine.Status.PrimaryDPUMachineID = ""
 		return nil
 	}
 
-	if machineErr != nil {
-		if errors.Is(machineErr, nico.ErrNotFound) {
+	machine, err := nicoClient.GetMachine(ctx, machineID)
+	if err != nil {
+		if errors.Is(err, nico.ErrNotFound) {
 			nicoMachine.Status.PrimaryDPUMachineID = ""
 		}
-		return fmt.Errorf("failed to get NICo machine %q: %w", machineID, machineErr)
+		return fmt.Errorf("failed to get NICo machine %q: %w", machineID, err)
 	}
 
 	var primaryDPUMachineID string
@@ -862,7 +855,7 @@ func setObservedTopology(
 	nicoMachine.Status.MachineID = instance.GetMachineId()
 	nicoMachine.Status.SiteID = instance.GetSiteId()
 	nicoMachine.Status.VPCID = instance.GetVpcId()
-	nicoMachine.Status.FailureDomain.Observed = failureDomain
+	nicoMachine.Status.FailureDomain = failureDomain
 	nicoMachine.Status.SiteName = ""
 	nicoMachine.Status.VPCName = ""
 
