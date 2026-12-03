@@ -29,8 +29,6 @@ type WorkloadCluster struct {
 	environment *Environment
 	Name        string
 	Namespace   string
-	manifest    []byte
-	templates   []string
 }
 
 const (
@@ -39,22 +37,26 @@ const (
 	clusterNamePlaceholder          = "${CLUSTER_NAME}"
 	kubernetesVersionPlaceholder    = "${KUBERNETES_VERSION}"
 	controlPlaneEndpointPlaceholder = "${CONTROL_PLANE_ENDPOINT}"
+	controlPlaneHostnamePlaceholder = "${CONTROL_PLANE_HOSTNAME}"
 )
 
 func (e *Environment) CreateWorkloadCluster(name string) *WorkloadCluster {
 	c := &WorkloadCluster{environment: e, Name: name, Namespace: name}
+	By("creating the workload control-plane proxy")
+	endpoint, err := createControlPlaneProxy("capnico-fake-"+name+"-proxy", c.ControlPlaneName())
+	Expect(err).NotTo(HaveOccurred())
+	// Ginkgo runs this cleanup before the proxy cleanup registered during creation.
 	DeferCleanup(func() {
 		if CurrentSpecReport().Failed() {
 			c.WriteDiagnostics()
 		}
 		c.Delete()
 	})
-	var err error
-	c.manifest, err = renderWorkloadManifest(name, e.controlPlaneEndpoint)
+	manifest, err := renderWorkloadManifest(name, endpoint)
 	Expect(err).NotTo(HaveOccurred())
 	By("creating workload cluster " + name)
 	cmd := e.Kubectl("apply", "-f", "-")
-	cmd.Stdin = bytes.NewReader(c.manifest)
+	cmd.Stdin = bytes.NewReader(manifest)
 	_, err = utils.Run(cmd)
 	Expect(err).NotTo(HaveOccurred())
 	By("creating the kindnet ConfigMap")
@@ -65,24 +67,14 @@ func (e *Environment) CreateWorkloadCluster(name string) *WorkloadCluster {
 }
 
 func (c *WorkloadCluster) Delete() {
-	if len(c.manifest) == 0 {
-		return
-	}
 	// Keep the namespace and provider available until instance deletion finishes.
 	By("deleting workload cluster " + c.Name)
 	_, err := utils.Run(c.environment.Kubectl("delete", "cluster", c.Name, "-n", c.Namespace,
 		"--ignore-not-found", "--wait=true", "--timeout=3m"))
 	Expect(err).NotTo(HaveOccurred())
-	if len(c.templates) > 0 {
-		args := append([]string{"delete", "nicomachinetemplate"}, c.templates...)
-		args = append(args, "-n", c.Namespace, "--ignore-not-found")
-		_, err = utils.Run(c.environment.Kubectl(args...))
-		Expect(err).NotTo(HaveOccurred())
-	}
 	By("deleting the remaining workload resources")
-	cmd := c.environment.Kubectl("delete", "-f", "-", "--ignore-not-found", "--wait=true", "--timeout=1m")
-	cmd.Stdin = bytes.NewReader(c.manifest)
-	_, err = utils.Run(cmd)
+	_, err = utils.Run(c.environment.Kubectl("delete", "namespace", c.Namespace,
+		"--ignore-not-found", "--wait=true", "--timeout=1m"))
 	Expect(err).NotTo(HaveOccurred())
 }
 
@@ -106,11 +98,11 @@ func (c *WorkloadCluster) waitForCondition(resource, name, condition string, tim
 	}, timeout, 5*time.Second).Should(Succeed())
 }
 
-func (c *WorkloadCluster) WaitForHealthy() {
+func (c *WorkloadCluster) WaitForHealthy() (machineSnapshot, machineSnapshot) {
 	c.waitForCondition("kubeadmcontrolplane", c.ControlPlaneName(), "Initialized", 10*time.Minute)
 	c.waitForCondition("machinedeployment", c.WorkersName(), "Available", 8*time.Minute)
 	c.waitForCondition("cluster", c.Name, "Available", 8*time.Minute)
-	c.SnapshotMachines()
+	return c.SnapshotMachines()
 }
 
 func (c *WorkloadCluster) SnapshotMachines() (machineSnapshot, machineSnapshot) {
@@ -232,7 +224,6 @@ func (c *WorkloadCluster) CreateTemplateRevision(originalName, revision string) 
 	Expect(err).NotTo(HaveOccurred())
 	cmd := c.environment.Kubectl("create", "-f", "-")
 	cmd.Stdin = bytes.NewReader(data)
-	c.templates = append(c.templates, template.Name)
 	_, err = utils.Run(cmd)
 	Expect(err).NotTo(HaveOccurred())
 	return template.Name
@@ -282,18 +273,20 @@ func renderWorkloadManifest(name, endpoint string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read bootstrap manifest: %w", err)
 	}
-	for _, placeholder := range []string{clusterNamePlaceholder, kubernetesVersionPlaceholder, controlPlaneEndpointPlaceholder} {
+	for _, placeholder := range []string{clusterNamePlaceholder, kubernetesVersionPlaceholder, controlPlaneEndpointPlaceholder, controlPlaneHostnamePlaceholder} {
 		if !bytes.Contains(manifest, []byte(placeholder)) {
 			return nil, fmt.Errorf("bootstrap manifest does not contain %s", placeholder)
 		}
 	}
 
 	manifest = bytes.ReplaceAll(manifest, []byte(clusterNamePlaceholder), []byte(name))
+	manifest = bytes.ReplaceAll(manifest, []byte(controlPlaneHostnamePlaceholder), []byte(name+"-control-plane"))
 	manifest = bytes.ReplaceAll(manifest, []byte(kubernetesVersionPlaceholder), []byte(version))
 	return bytes.ReplaceAll(manifest, []byte(controlPlaneEndpointPlaceholder), []byte(endpoint)), nil
 }
 
 func (c *WorkloadCluster) WriteDiagnostics() {
+	writeWorkloadNodeDiagnostics(c.Name)
 	By("fetching management resource diagnostics")
 	cmd := c.environment.Kubectl("get",
 		"clusters,machines,machinedeployments,kubeadmcontrolplanes", "-n", c.Namespace,

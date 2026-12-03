@@ -31,10 +31,18 @@ func TestE2E(t *testing.T) {
 	RunSpecs(t, "e2e suite")
 }
 
-var _ = BeforeSuite(func() {
+var _ = SynchronizedBeforeSuite(func() {
 	environment = &Environment{Context: kindContext()}
-	DeferCleanup(environment.Stop)
 	environment.Start()
+}, func() {
+	if environment == nil {
+		environment = &Environment{Context: kindContext()}
+	}
+	configureKubectlKubeRC()
+})
+
+var _ = SynchronizedAfterSuite(func() {}, func() {
+	environment.Stop()
 })
 
 var _ = AfterEach(func() {

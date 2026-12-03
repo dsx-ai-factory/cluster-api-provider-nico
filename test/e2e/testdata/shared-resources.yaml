@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: v1
+kind: Secret
+metadata:
+  name: nico-credentials
+  namespace: capnico-system
+type: Opaque
+stringData:
+  endpoint: http://fake-nico-api.fake-nico-api.svc.cluster.local:8090
+  orgID: org-1
+  tokenURL: http://fake-nico-api.fake-nico-api.svc.cluster.local:8090/token
+  clientID: fake-client
+  clientSecret: fake-secret

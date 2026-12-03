@@ -6,19 +6,6 @@ kind: Namespace
 metadata:
   name: ${CLUSTER_NAME}
 ---
-apiVersion: v1
-kind: Secret
-metadata:
-  name: nico-credentials
-  namespace: capnico-system
-type: Opaque
-stringData:
-  endpoint: http://fake-nico-api.fake-nico-api.svc.cluster.local:8090
-  orgID: org-1
-  tokenURL: http://fake-nico-api.fake-nico-api.svc.cluster.local:8090/token
-  clientID: fake-client
-  clientSecret: fake-secret
----
 apiVersion: infrastructure.cluster.x-k8s.io/v1alpha1
 kind: NicoCluster
 metadata:
@@ -43,6 +30,8 @@ spec:
       # Assigns the Docker alias targeted by the control-plane API proxy.
       labels:
         capnico-fake/control-plane: "true"
+        capnico-fake/cluster: ${CLUSTER_NAME}
+        capnico-fake/control-plane-hostname: ${CONTROL_PLANE_HOSTNAME}
 ---
 apiVersion: infrastructure.cluster.x-k8s.io/v1alpha1
 kind: NicoMachineTemplate
@@ -52,6 +41,8 @@ metadata:
 spec:
   template:
     spec:
+      labels:
+        capnico-fake/cluster: ${CLUSTER_NAME}
       vpcID: vpc-1
       instanceTypeID: type-1
       cloudInitInjectHostname: true

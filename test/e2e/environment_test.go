@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -23,7 +24,6 @@ import (
 // Environment owns the provider and fake infrastructure in the Makefile-managed Kind cluster.
 type Environment struct {
 	Context                  string
-	controlPlaneEndpoint     string
 	shouldCleanupCertManager bool
 }
 
@@ -48,11 +48,6 @@ func (e *Environment) Start() {
 
 	By("loading the fake NICo image on Kind")
 	Expect(utils.LoadImageToKindClusterWithName(fakeDockerImage)).To(Succeed())
-
-	By("creating the control-plane API proxy")
-	endpoint, err := e.createControlPlaneProxy()
-	Expect(err).NotTo(HaveOccurred())
-	e.controlPlaneEndpoint = endpoint
 
 	// clusterctl init does not wait for its webhook deployments to become available.
 	By("waiting for the Cluster API webhooks to be ready")
@@ -101,7 +96,6 @@ func (e *Environment) Start() {
 	dockerBackendPatch, err := json.Marshal([]map[string]string{
 		{"op": "add", "path": "/spec/template/spec/containers/0/args/-", "value": "--backend=docker"},
 		{"op": "add", "path": "/spec/template/spec/containers/0/args/-", "value": "--docker-image=" + nodeImage},
-		{"op": "add", "path": "/spec/template/spec/containers/0/args/-", "value": "--docker-control-plane-hostname=" + controlPlaneHostname},
 	})
 	Expect(err).NotTo(HaveOccurred())
 	cmd = e.Kubectl("patch", "deployment", "fake-nico-api",
@@ -121,6 +115,9 @@ func (e *Environment) Start() {
 		"-n", "fake-nico-api", "--for", "condition=Available", "--timeout", "2m")
 	_, err = utils.Run(cmd)
 	Expect(err).NotTo(HaveOccurred(), "fake NICo API did not become available")
+	By("installing shared e2e resources")
+	_, err = utils.Run(e.Kubectl("apply", "-f", sharedResourcesPath))
+	Expect(err).NotTo(HaveOccurred())
 }
 
 func (e *Environment) Stop() {
@@ -132,8 +129,6 @@ func (e *Environment) Stop() {
 	_, _ = utils.Run(exec.Command("make", "uninstall", "ignore-not-found=true"))
 	By("deleting the manager namespace")
 	_, _ = utils.Run(e.Kubectl("delete", "namespace", namespace, "--ignore-not-found", "--timeout=1m"))
-	By("deleting the control-plane API proxy")
-	_, _ = utils.Run(exec.Command("docker", "rm", "-f", controlPlaneProxyName))
 	e.teardownCertManager()
 }
 
@@ -150,7 +145,6 @@ func (e *Environment) WriteDiagnostics() {
 		}
 		_, _ = fmt.Fprintln(GinkgoWriter, output)
 	}
-	writeWorkloadNodeDiagnostics()
 	By("fetching fake NICo backend errors")
 	logs, err := utils.Run(e.Kubectl("logs", "deployment/fake-nico-api", "-n", "fake-nico-api"))
 	if err != nil {
@@ -161,12 +155,11 @@ func (e *Environment) WriteDiagnostics() {
 }
 
 const (
+	sharedResourcesPath         = "test/e2e/testdata/shared-resources.yaml"
 	fakeDockerImage             = "fake-nico-api-server"
 	controlPlaneProxyImage      = "haproxy:3.2.23-alpine@sha256:1ed7048482a1550aaea61d886dcbefcb70a60f5612b2a1ead2171cef860c94fc"
-	controlPlaneProxyName       = "capnico-fake-api-proxy"
 	controlPlaneProxyConfigPath = "test/e2e/testdata/haproxy.cfg"
 	managerKustomizationPath    = "test/e2e/config/manager"
-	controlPlaneHostname        = "capnico-e2e-control-plane"
 )
 
 const dockerSocketPatch = `
@@ -202,30 +195,40 @@ func kindContext() string {
 	return "kind-" + cluster
 }
 
-func (e *Environment) createControlPlaneProxy() (string, error) {
-	_, _ = utils.Run(exec.Command("docker", "rm", "-f", controlPlaneProxyName))
+func createControlPlaneProxy(proxyName, hostname string) (string, error) {
+	_, _ = utils.Run(exec.Command("docker", "rm", "-f", proxyName))
 
-	cmd := exec.Command("docker", "create", "--name", controlPlaneProxyName, "--network", "kind", controlPlaneProxyImage)
+	cmd := exec.Command("docker", "create", "--name", proxyName, "--network", "kind", controlPlaneProxyImage)
 	if _, err := utils.Run(cmd); err != nil {
 		return "", fmt.Errorf("create control-plane proxy: %w", err)
 	}
-	cleanup := true
-	defer func() {
-		if cleanup {
-			_, _ = utils.Run(exec.Command("docker", "rm", "-f", controlPlaneProxyName))
-		}
-	}()
+	DeferCleanup(func() {
+		_, err := utils.Run(exec.Command("docker", "rm", "-f", proxyName))
+		Expect(err).NotTo(HaveOccurred())
+	})
 
-	cmd = exec.Command("docker", "cp", controlPlaneProxyConfigPath,
-		controlPlaneProxyName+":/usr/local/etc/haproxy/haproxy.cfg")
+	config, err := os.ReadFile(controlPlaneProxyConfigPath)
+	if err != nil {
+		return "", fmt.Errorf("read proxy configuration: %w", err)
+	}
+	configPath := filepath.Join(GinkgoT().TempDir(), "haproxy.cfg")
+	if err := os.WriteFile(configPath, []byte(strings.ReplaceAll(string(config), controlPlaneHostnamePlaceholder, hostname)), 0o644); err != nil {
+		return "", fmt.Errorf("render proxy configuration: %w", err)
+	}
+	cmd = exec.Command("docker", "cp", configPath,
+		proxyName+":/usr/local/etc/haproxy/haproxy.cfg")
 	if _, err := utils.Run(cmd); err != nil {
 		return "", fmt.Errorf("configure control-plane proxy: %w", err)
 	}
-	if _, err := utils.Run(exec.Command("docker", "start", controlPlaneProxyName)); err != nil {
+	if _, err := utils.Run(exec.Command("docker", "start", proxyName)); err != nil {
 		return "", fmt.Errorf("start control-plane proxy: %w", err)
 	}
+	if _, err := utils.Run(exec.Command("docker", "exec", proxyName,
+		"haproxy", "-c", "-f", "/usr/local/etc/haproxy/haproxy.cfg")); err != nil {
+		return "", fmt.Errorf("validate running control-plane proxy: %w", err)
+	}
 
-	cmd = exec.Command("docker", "inspect", "--format", "{{(index .NetworkSettings.Networks \"kind\").IPAddress}}", controlPlaneProxyName)
+	cmd = exec.Command("docker", "inspect", "--format", "{{(index .NetworkSettings.Networks \"kind\").IPAddress}}", proxyName)
 	output, err := utils.Run(cmd)
 	if err != nil {
 		return "", fmt.Errorf("inspect control-plane proxy: %w", err)
@@ -234,7 +237,6 @@ func (e *Environment) createControlPlaneProxy() (string, error) {
 	if endpoint == "" {
 		return "", fmt.Errorf("control-plane proxy has no IPv4 address")
 	}
-	cleanup = false
 	return endpoint, nil
 }
 
@@ -257,12 +259,12 @@ func backendFailureLogs(logs string) string {
 	return strings.TrimSpace(filtered.String())
 }
 
-func writeWorkloadNodeDiagnostics() {
+func writeWorkloadNodeDiagnostics(cluster string) {
 	const kubeProxyStatus = `id=$(crictl ps -a --name '^kube-proxy$' --latest -q); if [ -n "$id" ]; then crictl inspect --output go-template --template 'exitCode={{.status.exitCode}} reason={{.status.reason}}' "$id"; else printf 'kube-proxy container not found'; fi`
 	const cniConfigStatus = `if [ -f /etc/cni/net.d/10-kindnet.conflist ]; then printf 'cniConfig=present\n'; else printf 'cniConfig=missing\n'; fi`
 
 	By("fetching workload node diagnostics")
-	output, err := utils.Run(exec.Command("docker", "ps", "-a", "--filter", "name=capnico-fake-instance-",
+	output, err := utils.Run(exec.Command("docker", "ps", "-a", "--filter", "label=capnico-fake/cluster="+cluster,
 		"--format", "{{.Names}}\t{{.Status}}"))
 	if err != nil {
 		_, _ = fmt.Fprintf(GinkgoWriter, "Failed to list workload node containers: %s\n", err)

@@ -8,7 +8,7 @@ package e2e
 
 import . "github.com/onsi/ginkgo/v2"
 
-var _ = Describe("Bootstrap", Serial, func() {
+var _ = Describe("Bootstrap", func() {
 	It("bootstraps a real workload cluster via KubeadmControlPlane", func() {
 		cluster := environment.CreateWorkloadCluster("capnico-bootstrap")
 		cluster.WaitForHealthy()

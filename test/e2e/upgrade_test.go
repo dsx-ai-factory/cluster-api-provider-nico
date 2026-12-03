@@ -7,12 +7,11 @@ package e2e
 
 import . "github.com/onsi/ginkgo/v2"
 
-var _ = Describe("Template upgrade", Serial, func() {
+var _ = Describe("Template upgrade", func() {
 	It("replaces every node when the infrastructure machine templates change", func() {
 		const revision = "2"
 		cluster := environment.CreateWorkloadCluster("capnico-upgrade")
-		cluster.WaitForHealthy()
-		controlPlane, worker := cluster.SnapshotMachines()
+		controlPlane, worker := cluster.WaitForHealthy()
 
 		By("creating revised infrastructure templates for the control plane and workers")
 		controlPlaneTemplate := cluster.CreateTemplateRevision(cluster.ControlPlaneName(), revision)
