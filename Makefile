@@ -106,7 +106,7 @@ setup-test-e2e: kind-tool clusterctl ## Recreate the Kind cluster and install CA
 test-e2e: setup-test-e2e manifests generate fmt vet ## Run the e2e tests. Expected an isolated environment using Kind.
 	@trap '$(MAKE) --no-print-directory cleanup-test-e2e || exit $$?' EXIT; \
 		KIND=$(KIND) KIND_CLUSTER=$(KIND_CLUSTER) KUBERNETES_VERSION=$(E2E_K8S_VERSION) KIND_NODE_IMAGE=$(KIND_NODE_IMAGE) \
-		go test -timeout 30m -tags=e2e ./test/e2e/ -v -ginkgo.v -ginkgo.timeout=28m
+		go test -timeout 50m -tags=e2e ./test/e2e/ -v -ginkgo.v -ginkgo.timeout=48m
 
 .PHONY: cleanup-test-e2e
 cleanup-test-e2e: kind-tool ## Tear down the Kind cluster used for e2e tests

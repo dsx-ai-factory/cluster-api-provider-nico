@@ -97,6 +97,18 @@ make test-e2e
 make build
 ```
 
+The end-to-end suite shares provider, fake NICo API, and proxy setup through
+`Environment`. The Makefile manages the Kind cluster. Each workload scenario
+creates its own cluster through `WorkloadCluster`, which handles readiness,
+machine snapshots, diagnostics, and cleanup. Workload scenarios run serially
+because they share the fake backend and control plane proxy.
+
+The bootstrap scenario verifies cluster readiness. The template upgrade
+scenario creates a healthy cluster, rotates the control plane and worker
+templates, and verifies node replacement and original instance cleanup.
+The Kubernetes version stays unchanged during template rotation. You can
+select either scenario with Ginkgo's `--focus` flag when invoking the suite.
+
 7. Open a [pull request](https://github.com/dsx-ai-factory/cluster-api-provider-nico/compare)
    against `main`.
 8. Ensure CI status checks pass, or fix failures.
