@@ -316,6 +316,7 @@ func (r *NicoMachineReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		}
 
 		failureDomain := ownerMachine.Spec.FailureDomain
+		nicoMachine.Status.AttemptedFailureDomain = failureDomain
 		log.Info("creating NICo instance", "failureDomain", failureDomain)
 		createCtx, createSpan := telemetry.StartStage(ctx, "capnico.create_instance")
 		instance, err := nicoClient.CreateInstance(createCtx, *createReq, nico.InstancePlacement{
@@ -372,6 +373,8 @@ func (r *NicoMachineReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 			r.instanceEvent(&nicoMachine, "InstanceAdopted", "Adopt", fmt.Sprintf("Adopted NICo instance %s", instance.GetId()))
 		}
 		r.recordInstanceStatusEvents(ctx, &nicoMachine, instance)
+		// Replace any failure reason from an earlier attempt.
+		setInstanceNotReady(&nicoMachine, instance)
 
 		// Written before the first poll, so a restart resumes this instance rather
 		// than creating a second one for the same Machine.
@@ -495,7 +498,7 @@ func (r *NicoMachineReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 	instanceReady := nico.IsReady(instance)
 	if !instanceReady {
 		log.V(1).Info("NICo instance not ready", "instanceID", nicoMachine.Status.InstanceID, "machineID", nicoMachine.Status.MachineID, "instanceStatus", nico.InstanceStatus(instance))
-		setMachineProvisionedFalse(&nicoMachine, infrav1.InstanceNotReadyReason, fmt.Sprintf("Instance status is %s", nico.InstanceStatus(instance)))
+		setInstanceNotReady(&nicoMachine, instance)
 	} else {
 		log.V(1).Info("reconciled NicoMachine", "instanceID", nicoMachine.Status.InstanceID, "machineID", nicoMachine.Status.MachineID)
 		setMachineProvisionedTrue(&nicoMachine, infrav1.InstanceReadyReason)
@@ -774,8 +777,9 @@ func (r *NicoMachineReconciler) machineHealthIssue(ctx context.Context, ownerMac
 	)
 }
 
-// observeFailureDomain returns the failure domain assigned by NICo.
-// It queries NICo only when the status needs to be set or verified.
+// observeFailureDomain returns the failure domain NICo currently reports for the
+// assigned machine. If NICo cannot be read, it keeps the last observation for the
+// same machine; with none, a requested domain cannot be verified.
 func observeFailureDomain(
 	ctx context.Context,
 	nicoClient nico.API,
@@ -793,15 +797,13 @@ func observeFailureDomain(
 		return "", nil
 	}
 
-	observed := nicoMachine.Status.FailureDomain
-	if observed != "" && machineID == nicoMachine.Status.MachineID && (requestedDomain == "" || observed == requestedDomain) {
-		outcome = "cached"
-		return observed, nil
-	}
-
 	machine, err := nicoClient.GetMachine(ctx, machineID)
 	if err != nil {
-		if requestedDomain != "" {
+		var observed string
+		if machineID == nicoMachine.Status.MachineID {
+			observed = nicoMachine.Status.FailureDomain
+		}
+		if requestedDomain != "" && observed == "" {
 			return "", err
 		}
 		outcome = "not_available"
@@ -1006,6 +1008,10 @@ func setMachineProvisionedFalse(nicoMachine *infrav1.NicoMachine, reason, messag
 		Reason:  reason,
 		Message: message,
 	})
+}
+
+func setInstanceNotReady(nicoMachine *infrav1.NicoMachine, instance *nicosdk.Instance) {
+	setMachineProvisionedFalse(nicoMachine, infrav1.InstanceNotReadyReason, fmt.Sprintf("Instance status is %s", nico.InstanceStatus(instance)))
 }
 
 func setMachineProvisionedTrue(nicoMachine *infrav1.NicoMachine, reason string) {
