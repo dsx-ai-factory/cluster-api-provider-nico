@@ -77,9 +77,11 @@ the central promoter to act on, which has no equivalent here.
    tag. A field removed, renamed, or changed in meaning is breaking under
    **Versioning** above and needs a MAJOR bump. Update `metadata.yaml` if the
    major or minor version is new, or if the Cluster API contract version
-   supported by this release differs from the previous one. When the series is
-   new, also add its row to the compatibility table in `README.md`, taking the
-   `sigs.k8s.io/cluster-api` version from `go.mod`.
+   supported by this release differs from the previous one. For every release,
+   also compare the contract and the `sigs.k8s.io/cluster-api` version in
+   `go.mod` with the compatibility table in `README.md`. Add a row when the
+   series is new, and split the row of a series when a patch release changes
+   either value.
 
 3. **Ensure the intended release commit is on `main`** and its required checks
    have passed. If step 2 required a change, commit it and merge it through a
