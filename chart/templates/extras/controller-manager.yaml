@@ -1,0 +1,19 @@
+{{- if and (or (not (hasKey .Values.manager "enabled")) .Values.manager.enabled) (dig "podDisruptionBudget" "enabled" true .Values.manager) (gt (int .Values.manager.replicas) 1) }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  labels:
+    app.kubernetes.io/name: {{ include "cluster-api-provider-nico.name" . }}
+    helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version | replace "+" "_" }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    control-plane: controller-manager
+  name: controller-manager
+  namespace: {{ .Release.Namespace }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      control-plane: controller-manager
+  unhealthyPodEvictionPolicy: AlwaysAllow
+{{- end }}

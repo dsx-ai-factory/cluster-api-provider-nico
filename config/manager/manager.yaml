@@ -7,7 +7,10 @@ metadata:
     control-plane: controller-manager
     app.kubernetes.io/name: cluster-api-provider-nico
 spec:
-  replicas: 1
+  # The NicoMachineTemplate admission webhook fails closed and every replica
+  # serves it, so a second replica keeps template writes admitted while one pod
+  # is drained, evicted, or replaced. Only the leader reconciles.
+  replicas: 2
   selector:
     matchLabels:
       control-plane: controller-manager
@@ -19,6 +22,20 @@ spec:
     spec:
       serviceAccountName: controller-manager
       terminationGracePeriodSeconds: 10
+      # Prefer one replica per node so a single node failure or drain cannot
+      # remove every webhook endpoint. The constraint is soft, so a single-node
+      # cluster still schedules both replicas. matchLabelKeys spreads each
+      # rollout revision on its own, so a rollout does not stack the new pods
+      # on one node.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              control-plane: controller-manager
+          matchLabelKeys:
+            - pod-template-hash
       securityContext:
         runAsNonRoot: true
         seccompProfile:

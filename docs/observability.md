@@ -13,13 +13,23 @@ The manager serves `/metrics` over HTTP on port 8080 by default. The
 `:8080`.
 
 The default Kustomize installation and Helm chart expose the endpoint through
-the `controller-manager-metrics-service` Service. You can inspect the endpoint
-by forwarding the Service port from your management cluster. Replace the
-namespace if your installation uses another namespace.
+the `controller-manager-metrics-service` Service. Both run two manager
+replicas, and only the elected leader reconciles and calls the NICo API. A
+Service port-forward connects to one replica, which might not be the leader.
+
+To inspect the NICo API request metrics, forward the leader pod's port from
+your management cluster. Replace the namespace if your installation uses
+another namespace.
 
 ```bash
-kubectl -n capnico-system port-forward service/controller-manager-metrics-service 8080:8080
+leader="$(kubectl -n capnico-system get lease nico.infrastructure.cluster.x-k8s.io \
+  -o jsonpath='{.spec.holderIdentity}')"
+kubectl -n capnico-system port-forward "pod/${leader%%_*}" 8080:8080
 ```
+
+After the leader pod restarts, the Lease can name the previous pod for up to
+15 seconds. If `kubectl` reports that the pod is not found, run both commands
+again.
 
 With the forwarding command running, open
 [the local metrics endpoint](http://localhost:8080/metrics).

@@ -61,7 +61,8 @@ create a Kubernetes registry Secret for kubelet to pull the controller image.
 
 | Value | Default | Purpose |
 |---|---|---|
-| `manager.replicas` | `1` | Controller Deployment replicas |
+| `manager.replicas` | `2` | Controller Deployment replicas; keep at least `2` for webhook availability |
+| `manager.podDisruptionBudget.enabled` | `true` | Install a PodDisruptionBudget when `manager.replicas` is greater than `1` |
 | `manager.image.repository` | `controller` | Controller image repository |
 | `manager.image.tag` | chart `appVersion` | Controller image tag |
 | `manager.image.pullPolicy` | `IfNotPresent` | Image pull policy |
@@ -74,7 +75,7 @@ create a Kubernetes registry Secret for kubelet to pull the controller image.
 | `manager.affinity` | `{}` | Pod affinity |
 | `manager.nodeSelector` | `{}` | Pod node selector |
 | `manager.tolerations` | `[]` | Pod tolerations |
-| `manager.topologySpreadConstraints` | unset | Topology spreading |
+| `manager.topologySpreadConstraints` | soft spread across nodes | Topology spreading; set to `[]` to disable |
 | `manager.priorityClassName` | unset | Pod priority class |
 | `manager.strategy` | unset | Deployment update strategy |
 | `serviceAccount.enabled` | `true` | Create the controller ServiceAccount |
@@ -97,6 +98,47 @@ manifest-wrapper chart.
 CAPNICo watches infrastructure resources cluster-wide, so leave
 `rbac.namespaced` set to `false`. CAPNICo currently serves metrics over HTTP;
 leave the generator-provided `metrics.secure` setting at `false`.
+
+## Webhook Availability
+
+The `NicoMachineTemplate` validating webhook uses `failurePolicy: Fail`. While
+no controller pod is ready, the API server rejects every `NicoMachineTemplate`
+create and update with a
+`failed calling webhook "validation.nicomachinetemplate.infrastructure.cluster.x-k8s.io"`
+error.
+
+Every replica serves the webhook, and only the elected leader reconciles. The
+chart therefore runs two replicas, prefers to place them on different nodes,
+and installs a PodDisruptionBudget with `maxUnavailable: 1`. With these
+defaults, a node drain or a controller rollout keeps at least one replica
+serving the webhook.
+
+The defaults have the following limits:
+
+* The spread constraint is soft. A single-node cluster still schedules both
+  replicas, and losing that node still stops the webhook.
+* The budget allows one voluntary eviction at a time. It always allows
+  evicting a pod that is not ready, so an unready controller never blocks a
+  node drain.
+* Setting `manager.replicas` to `1` removes the budget and restores the single
+  point of failure.
+
+The `clusterctl` provider manifest, `infrastructure-components.yaml`, ships the
+same two replicas, spread constraint, and budget.
+
+## Upgrading to the High-Availability Defaults
+
+The second replica doubles the total controller resource requests to `200m`
+CPU and `256Mi` memory, and the total limits to `1000m` CPU and `1Gi` memory.
+
+If you already ship a PodDisruptionBudget that selects
+`control-plane: controller-manager`, set `manager.podDisruptionBudget.enabled`
+to `false`. The eviction API refuses to evict a pod that more than one budget
+selects, so two budgets block every drain of a node that runs the controller.
+
+`helm upgrade --reuse-values` keeps the replica count from your previous
+release. Pass `--set manager.replicas=2`, or use `--reset-then-reuse-values`,
+to adopt the new default.
 
 ## Upgrade compatibility
 

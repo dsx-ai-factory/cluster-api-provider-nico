@@ -80,6 +80,29 @@ jobs:
         run: |
           helm lint ./chart
 
+      # The chart has no golden output, so a rendering regression in the
+      # gated PodDisruptionBudget would otherwise surface only as an install
+      # failure, or not at all for the values that must not render it.
+      - name: Check PodDisruptionBudget rendering
+        run: |
+          set -euo pipefail
+          expect_pdbs() {
+            local want="$1"
+            shift
+            local rendered got
+            rendered="$(helm template ./chart --namespace capnico-system "$@")"
+            got="$(grep -c '^kind: PodDisruptionBudget$' <<< "${rendered}" || true)"
+            if [ "${got}" != "${want}" ]; then
+              echo "::error::expected ${want} PodDisruptionBudget with [$*], rendered ${got}"
+              exit 1
+            fi
+          }
+          expect_pdbs 1
+          expect_pdbs 1 --set manager.replicas=3
+          expect_pdbs 0 --set manager.replicas=1
+          expect_pdbs 0 --set manager.podDisruptionBudget.enabled=false
+          expect_pdbs 0 --set manager.enabled=false
+
       - name: Install cert-manager
         run: make install-cert-manager
 
@@ -90,3 +113,8 @@ jobs:
       - name: Check Helm release status
         run: |
           make helm-status
+
+      - name: Check the PodDisruptionBudget allows exactly one eviction
+        run: |
+          bin/kubectl wait pdb/controller-manager --namespace capnico-system \
+            --for=jsonpath='{.status.disruptionsAllowed}'=1 --timeout=2m
