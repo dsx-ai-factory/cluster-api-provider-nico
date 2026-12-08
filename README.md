@@ -336,7 +336,7 @@ override(s).
 The identity behind the Secret needs the `TENANT_ADMIN` role in the `orgID`
 org. Refer to
 [NICo identity requirements](docs/getting-started.md#nico-identity-requirements)
-for the role per operation, the token claims, and the tenant capability.
+for the role per operation and the tenant capability.
 
 Required keys:
 
