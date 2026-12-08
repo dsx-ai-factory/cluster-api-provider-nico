@@ -816,16 +816,29 @@ in the infra-controller repository.
 `targetedInstanceCreation` gates three CAPNICo features: failure-domain
 discovery, failure-domain placement, and `NicoMachine.spec.machineID`. A NICo
 Provider Admin grants it on the tenant account, for all sites of the provider or
-per site. NICo resolves it for the site in `NicoCluster.spec.siteID`. Refer to
+per site. NICo resolves it for the site of each request. Refer to
 [granting targeted instance creation](https://github.com/dsx-ai-factory/infra-controller/blob/main/docs/configuration/tenant_management.md#granting-targeted-instance-creation)
 in the infra-controller repository for the command.
+
+The site depends on the operation.
+
+- Failure-domain discovery always lists the machines at
+  `NicoCluster.spec.siteID`, with the cluster's credential.
+- Creating an instance uses `NicoCluster.spec.siteID` and the cluster's
+  credential, unless the `NicoMachine` sets `spec.siteID`. That machine is
+  created at its own site, with the Secret in its `spec.identityRef` or the
+  provider-level Secret, and with its own `spec.failureDomainLabelKey`.
+
+A per-site grant for the cluster site does not cover a machine with its own
+`spec.siteID`. Grant the capability at that site too, to the tenant of the
+credential the machine uses, or the create returns 403.
 
 Without the capability, a tenant-only identity still provisions, without
 placement. The following table shows what you observe.
 
 | Feature | Without the capability |
 |---|---|
-| Failure-domain discovery | With a tenant-only identity, `NicoCluster.status.failureDomains` stays empty, and the cluster provisions without placement. Only a debug-level log line records the 403. With a provider role in the same org, discovery succeeds and the next row applies. |
+| Failure-domain discovery | With a tenant-only identity, `NicoCluster.status.failureDomains` stays empty, and the cluster provisions without placement. Only a debug-level log line records the 403. With a provider role in the same org, for a provider that owns the site, discovery succeeds and the next row applies. A provider role alone does not restore discovery: when the org's provider does not own the site, the list call returns 403 and the list stays empty. A 403 also clears a list that was already published, so revoking the capability removes the failure domains from `NicoCluster.status.failureDomains` on the next reconcile. |
 | Create in a failure domain | `FailureDomainPlacementFailed` on the `NicoMachine`, retried on a long interval. |
 | `spec.machineID` with no failure domain | `InstanceCreateFailed`, and the message carries the NICo 403. |
 
@@ -844,7 +857,17 @@ Choose one of the following two layouts.
 - The provider org and the tenant org differ. Create a second Secret with the
   same keys, set its `orgID` to the provider org, and name it in
   `NicoCluster.spec.powerControlIdentityRef.name`. Its identity needs
-  `PROVIDER_ADMIN` in the provider org. It does not need `TENANT_ADMIN`.
+  `PROVIDER_ADMIN` in the provider org. It does not need `TENANT_ADMIN`. The
+  second Secret can carry the same client ID and secret as the first when the
+  issuer gives that client `PROVIDER_ADMIN` in the provider org.
+
+A `NicoMachine` that sets `spec.siteID` does not read the `NicoCluster`, so it
+ignores `NicoCluster.spec.powerControlIdentityRef`. Set
+`NicoMachine.spec.powerControlIdentityRef.name` on that machine to a Secret in
+the machine's namespace. When it is unset, the machine sends the graceful
+request with its ordinary credential, the one that creates the instance. Set
+the field before the instance exists. It is immutable after `spec.providerID`
+is set.
 
 You can skip this credential. When NICo rejects the graceful request, the
 default `nico.nvidia.com/reboot` annotation falls back to a hard reboot, which
@@ -864,9 +887,11 @@ Send the following list to your identity team and your site operator.
 3. An allocation at the site for each instance type the cluster provisions.
 4. `targetedInstanceCreation` for the tenant at the site, if you use failure
    domains or `spec.machineID`.
-5. `PROVIDER_ADMIN` in the provider org, if you want graceful reboot. Use the
-   same client only when one org is both provider and tenant. Otherwise use a
-   second client.
+5. `PROVIDER_ADMIN` in the provider org, if you want graceful reboot. When one
+   org is both provider and tenant, the same client and the same Secret serve
+   both. When the orgs differ, you need a second Secret with the provider
+   `orgID`. It can reuse the same client if the issuer gives that client
+   `PROVIDER_ADMIN` in the provider org. Otherwise ask for a second client.
 
 Then build the Secret as
 [step 3](#3-get-a-machine-usable-credential) shows, and prove it with the
