@@ -723,8 +723,9 @@ Use this section to request a client from your identity team and a tenant setup
 from your site operator. It lists what the NICo REST API checks on each call
 CAPNICo makes. NICo enforces all of it, and CAPNICo only reports the result.
 
-NICo authorizes a request in three layers. A missing role or capability returns
-HTTP 403.
+NICo authorizes a request in three layers. A missing capability returns HTTP
+403. A missing role returns 403, or 401 when the roles come from a token claim
+and the token carries no role for the org.
 
 - A role in the org. The token must give the identity a role in the org that the
   Secret's `orgID` names. The identity provider and the NICo issuer
@@ -764,6 +765,12 @@ capability on create. CAPNICo then publishes the failure domains, and NICo
 rejects every create that requests one. Grant `targetedInstanceCreation`
 whenever you set `NicoCluster.spec.failureDomainLabelKey`.
 
+A provider role in the tenant org can also remove access. When the identity has
+one, NICo checks machine reads against the org's provider and ignores the
+capability. If that provider does not own the site, listing machines at the site
+and reading a machine both return 403. Do not add a provider role to the tenant
+identity unless the org's provider owns the site.
+
 ### Token Claims
 
 NICo does not read one fixed set of claims. The `issuers` block of the NICo REST
@@ -775,25 +782,27 @@ following.
   the configured issuer exactly.
 - A `sub` claim. NICo keys the caller's user record on it.
 - An `aud` claim with at least one of the audiences the issuer configuration
-  lists, when it lists any. A mismatch returns 401.
+  lists, when it lists any. A mismatch returns 401. A mapping can also require
+  an audience for its org, and a mismatch there returns 403.
 - Every scope the issuer configuration requires, when it requires any. NICo
   reads `scope`, `scopes`, or `scp`, and a missing scope returns 403. Put the
   scopes to request in the Secret's `scope` key.
 - Membership of the `orgID` org with the role from the previous table.
 
 How the org and role reach NICo depends on the mapping the operator configured.
-The following table shows the three cases.
+The following table shows the four cases.
 
 | Issuer mapping | What the token must carry |
 |---|---|
 | Static org and static roles | No org or role claim. The operator maps the issuer, and optionally an audience, to the org and its roles. |
+| Static org marked as a service account | No org or role claim. NICo gives the identity `PROVIDER_ADMIN` and `TENANT_ADMIN` in the org. This is a dual-role credential, so the notes on a provider role in the same org apply. |
 | Roles, or org and roles, read from claims | The claim paths the operator names in `rolesAttribute` and `orgAttribute`. Roles are an array or a space-separated string. |
 | Keycloak | Realm roles in `realm_access.roles`, each named `<org>:<ROLE>`, for example `your-org:TENANT_ADMIN`. Assign the realm role to the client's service-account user. |
 
-NICo lowercases the org in the request path, so use a lowercase org name and the
-same value in `orgID`.
-Role names also match with a legacy prefix, such as `NICO_TENANT_ADMIN`. Use the
-unprefixed form for new roles.
+NICo compares org names in lowercase on some paths and exactly on others, so use
+a lowercase org name and the same value in `orgID`. Role names also match with a
+legacy prefix, such as `NICO_TENANT_ADMIN`. Use the unprefixed form for new
+roles.
 
 For the issuer configuration and the Keycloak commands, refer to the
 [issuer configuration guide](https://github.com/dsx-ai-factory/infra-controller/blob/main/rest-api/auth/README.md),
@@ -855,8 +864,9 @@ Send the following list to your identity team and your site operator.
 3. An allocation at the site for each instance type the cluster provisions.
 4. `targetedInstanceCreation` for the tenant at the site, if you use failure
    domains or `spec.machineID`.
-5. `PROVIDER_ADMIN` in the provider org, for the same client or a second one,
-   if you want graceful reboot.
+5. `PROVIDER_ADMIN` in the provider org, if you want graceful reboot. Use the
+   same client only when one org is both provider and tenant. Otherwise use a
+   second client.
 
 Then build the Secret as
 [step 3](#3-get-a-machine-usable-credential) shows, and prove it with the
