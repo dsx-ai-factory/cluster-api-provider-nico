@@ -751,15 +751,17 @@ CAPNICo operation needs.
 | Find, read, and label an instance | List, get, and update instance | `TENANT_ADMIN` | None |
 | Hard reboot | Update instance with `triggerReboot` | `TENANT_ADMIN` | None |
 | Delete and repair | Delete instance | `TENANT_ADMIN` | None |
-| Read the machine behind an instance | Get machine | `TENANT_ADMIN` | None. Without `targetedInstanceCreation`, NICo omits the attached DPU, so `status.primaryDPUMachineID` stays empty. |
+| Read the machine behind an instance | Get machine | `TENANT_ADMIN` | None. For a tenant-only identity without `targetedInstanceCreation`, NICo omits the attached DPU, so `status.primaryDPUMachineID` stays empty. |
 | Discover failure domains | List machines | `TENANT_ADMIN` | `targetedInstanceCreation` at the site |
 | Graceful reboot | Machine power control | `PROVIDER_ADMIN` | None |
 
 The readiness check also creates the tenant record for the org on first use, so
 the org does not need a tenant before you start.
 
-A provider role in the same org also lets the identity list machines. It does
-not replace the capability on create, so grant `targetedInstanceCreation`
+A provider role in the same org, for a provider that owns the site, also lets
+the identity list machines and read the attached DPU. It does not replace the
+capability on create. CAPNICo then publishes the failure domains, and NICo
+rejects every create that requests one. Grant `targetedInstanceCreation`
 whenever you set `NicoCluster.spec.failureDomainLabelKey`.
 
 ### Token Claims
@@ -809,12 +811,12 @@ per site. NICo resolves it for the site in `NicoCluster.spec.siteID`. Refer to
 [granting targeted instance creation](https://github.com/dsx-ai-factory/infra-controller/blob/main/docs/configuration/tenant_management.md#granting-targeted-instance-creation)
 in the infra-controller repository for the command.
 
-Without the capability, CAPNICo still provisions. The following table shows what
-you observe instead of a failure domain.
+Without the capability, a tenant-only identity still provisions, without
+placement. The following table shows what you observe.
 
 | Feature | Without the capability |
 |---|---|
-| Failure-domain discovery | `NicoCluster.status.failureDomains` stays empty, and the cluster provisions without placement. Only a debug-level log line records the 403. |
+| Failure-domain discovery | With a tenant-only identity, `NicoCluster.status.failureDomains` stays empty, and the cluster provisions without placement. Only a debug-level log line records the 403. With a provider role in the same org, discovery succeeds and the next row applies. |
 | Create in a failure domain | `FailureDomainPlacementFailed` on the `NicoMachine`, retried on a long interval. |
 | `spec.machineID` with no failure domain | `InstanceCreateFailed`, and the message carries the NICo 403. |
 
