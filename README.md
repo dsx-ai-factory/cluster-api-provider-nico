@@ -333,6 +333,11 @@ The provider-level Secret's name and namespace are configurable via two manager 
 The same keys are used for both the provider-level Secret or per-cluster
 override(s).
 
+The identity behind the Secret needs the `TENANT_ADMIN` role in the `orgID`
+org. Refer to
+[NICo identity requirements](docs/getting-started.md#nico-identity-requirements)
+for the role per operation, the token claims, and the tenant capability.
+
 Required keys:
 
 * `endpoint`: base URL for the NICo API, for example `https://nico.example.com`

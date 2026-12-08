@@ -434,8 +434,13 @@ image.
   Mirror it into your own registry if the cluster cannot reach `ghcr.io`.
 - Reach the OAuth `tokenURL`, which is often a different host from the API.
 
-Separate provider and tenant organizations are supported, but one token must
-carry the required role in both.
+The identity behind this credential needs the `TENANT_ADMIN` role in the org
+that `orgID` names. Failure-domain placement and `spec.machineID` also need the
+`targetedInstanceCreation` tenant capability, and graceful reboot needs
+`PROVIDER_ADMIN` in the provider org. Separate provider and tenant orgs are
+supported through a second Secret. Before you request the client, read
+[NICo Identity Requirements](#nico-identity-requirements) for the role per
+operation, the token claims, and the capability.
 
 If the management cluster reaches NICo through an HTTP proxy, set the standard
 `HTTPS_PROXY`, `HTTP_PROXY`, and `NO_PROXY` variables on the controller. It reads
@@ -711,6 +716,150 @@ up to a minute per object so a large cluster does not requeue in lockstep.
 If an instance is created but no node ever appears, CAPNICo has done its job and
 the problem is below it, in the iPXE image, cloud-init, or network reachability
 to the control-plane endpoint.
+
+## NICo Identity Requirements
+
+Use this section to request a client from your identity team and a tenant setup
+from your site operator. It lists what the NICo REST API checks on each call
+CAPNICo makes. NICo enforces all of it, and CAPNICo only reports the result.
+
+NICo authorizes a request in three layers. A missing role or capability returns
+HTTP 403.
+
+- A role in the org. The token must give the identity a role in the org that the
+  Secret's `orgID` names. The identity provider and the NICo issuer
+  configuration decide this.
+- Access to the site. The tenant of that org needs an allocation at the site,
+  which [step 2](#2-check-the-instance-types-have-allocations) covers.
+- A tenant capability. `targetedInstanceCreation` is a setting on the tenant
+  account. It is not a role, and no token claim carries it.
+
+### Role and Capability per Operation
+
+NICo has three roles: `PROVIDER_ADMIN`, `PROVIDER_VIEWER`, and `TENANT_ADMIN`.
+The instance and VPC endpoints accept only `TENANT_ADMIN`, so a credential with
+only a provider role cannot provision. The following table shows what each
+CAPNICo operation needs.
+
+| Operation | NICo API call | Role in the `orgID` org | Tenant capability |
+|---|---|---|---|
+| Readiness check on `NicoCluster` | Get current tenant | `TENANT_ADMIN` | None |
+| Capacity check before create | Get instance type | `TENANT_ADMIN` | None |
+| Site and VPC lookups | List sites, get VPC | `TENANT_ADMIN` | None |
+| Create an instance | Create instance | `TENANT_ADMIN` | None |
+| Create in a failure domain, or with `spec.machineID` | Create instance with `machineLabelSelector` or `machineId` | `TENANT_ADMIN` | `targetedInstanceCreation` at the site |
+| Find, read, and label an instance | List, get, and update instance | `TENANT_ADMIN` | None |
+| Hard reboot | Update instance with `triggerReboot` | `TENANT_ADMIN` | None |
+| Delete and repair | Delete instance | `TENANT_ADMIN` | None |
+| Read the machine behind an instance | Get machine | `TENANT_ADMIN` | None. Without `targetedInstanceCreation`, NICo omits the attached DPU, so `status.primaryDPUMachineID` stays empty. |
+| Discover failure domains | List machines | `TENANT_ADMIN` | `targetedInstanceCreation` at the site |
+| Graceful reboot | Machine power control | `PROVIDER_ADMIN` | None |
+
+The readiness check also creates the tenant record for the org on first use, so
+the org does not need a tenant before you start.
+
+A provider role in the same org also lets the identity list machines. It does
+not replace the capability on create, so grant `targetedInstanceCreation`
+whenever you set `NicoCluster.spec.failureDomainLabelKey`.
+
+### Token Claims
+
+NICo does not read one fixed set of claims. The `issuers` block of the NICo REST
+API configuration decides how a token maps to an org and its roles. Ask your
+site operator which mapping applies to your issuer. Every token needs the
+following.
+
+- A signature that the issuer's JWKS validates, and an `iss` claim that matches
+  the configured issuer exactly.
+- A `sub` claim. NICo keys the caller's user record on it.
+- An `aud` claim with at least one of the audiences the issuer configuration
+  lists, when it lists any. A mismatch returns 401.
+- Every scope the issuer configuration requires, when it requires any. NICo
+  reads `scope`, `scopes`, or `scp`, and a missing scope returns 403. Put the
+  scopes to request in the Secret's `scope` key.
+- Membership of the `orgID` org with the role from the previous table.
+
+How the org and role reach NICo depends on the mapping the operator configured.
+The following table shows the three cases.
+
+| Issuer mapping | What the token must carry |
+|---|---|
+| Static org and static roles | No org or role claim. The operator maps the issuer, and optionally an audience, to the org and its roles. |
+| Roles, or org and roles, read from claims | The claim paths the operator names in `rolesAttribute` and `orgAttribute`. Roles are an array or a space-separated string. |
+| Keycloak | Realm roles in `realm_access.roles`, each named `<org>:<ROLE>`, for example `your-org:TENANT_ADMIN`. Assign the realm role to the client's service-account user. |
+
+NICo lowercases the org in the request path, so use a lowercase org name and the
+same value in `orgID`.
+Role names also match with a legacy prefix, such as `NICO_TENANT_ADMIN`. Use the
+unprefixed form for new roles.
+
+For the issuer configuration and the Keycloak commands, refer to the
+[issuer configuration guide](https://github.com/dsx-ai-factory/infra-controller/blob/main/rest-api/auth/README.md),
+[organization and permissions](https://github.com/dsx-ai-factory/infra-controller/blob/main/docs/configuration/org-permissions.md),
+and
+[tenant management with Keycloak](https://github.com/dsx-ai-factory/infra-controller/blob/main/docs/configuration/tenant-management-keycloak.md)
+in the infra-controller repository.
+
+### The Tenant Capability
+
+`targetedInstanceCreation` gates three CAPNICo features: failure-domain
+discovery, failure-domain placement, and `NicoMachine.spec.machineID`. A NICo
+Provider Admin grants it on the tenant account, for all sites of the provider or
+per site. NICo resolves it for the site in `NicoCluster.spec.siteID`. Refer to
+[granting targeted instance creation](https://github.com/dsx-ai-factory/infra-controller/blob/main/docs/configuration/tenant_management.md#granting-targeted-instance-creation)
+in the infra-controller repository for the command.
+
+Without the capability, CAPNICo still provisions. The following table shows what
+you observe instead of a failure domain.
+
+| Feature | Without the capability |
+|---|---|
+| Failure-domain discovery | `NicoCluster.status.failureDomains` stays empty, and the cluster provisions without placement. Only a debug-level log line records the 403. |
+| Create in a failure domain | `FailureDomainPlacementFailed` on the `NicoMachine`, retried on a long interval. |
+| `spec.machineID` with no failure domain | `InstanceCreateFailed`, and the message carries the NICo 403. |
+
+### The Optional Power-Control Credential
+
+Graceful reboot calls the NICo machine power API, which accepts only
+`PROVIDER_ADMIN`. `PROVIDER_VIEWER` and `TENANT_ADMIN` are rejected. The org
+must have an infrastructure provider, and that provider must own the machine.
+NICo answers 404 for a machine of another provider.
+
+Choose one of the following two layouts.
+
+- One org is both provider and tenant, which is common for a service-account
+  org. Give the identity `TENANT_ADMIN` and `PROVIDER_ADMIN` in that org, and
+  leave `powerControlIdentityRef` unset.
+- The provider org and the tenant org differ. Create a second Secret with the
+  same keys, set its `orgID` to the provider org, and name it in
+  `NicoCluster.spec.powerControlIdentityRef.name`. Its identity needs
+  `PROVIDER_ADMIN` in the provider org. It does not need `TENANT_ADMIN`.
+
+You can skip this credential. When NICo rejects the graceful request, the
+default `nico.nvidia.com/reboot` annotation falls back to a hard reboot, which
+needs only `TENANT_ADMIN`. The `nico.nvidia.com/reboot-soft` annotation has no
+fallback. Refer to the
+[machine reboot](https://github.com/dsx-ai-factory/cluster-api-provider-nico/blob/main/README.md#machine-reboot)
+section of the README.
+
+### What to Ask For
+
+Send the following list to your identity team and your site operator.
+
+1. An OAuth client that supports the client credentials grant, with its token
+   URL, client ID, client secret, and any required scope and audience.
+2. `TENANT_ADMIN` for that client in the tenant org, delivered through the
+   mapping the NICo issuer configuration uses.
+3. An allocation at the site for each instance type the cluster provisions.
+4. `targetedInstanceCreation` for the tenant at the site, if you use failure
+   domains or `spec.machineID`.
+5. `PROVIDER_ADMIN` in the provider org, for the same client or a second one,
+   if you want graceful reboot.
+
+Then build the Secret as
+[step 3](#3-get-a-machine-usable-credential) shows, and prove it with the
+throwaway cluster in
+[step 5](#5-prove-the-credentials-before-creating-machines).
 
 ## What Has to Be in the OS Image
 
