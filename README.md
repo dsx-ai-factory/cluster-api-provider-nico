@@ -78,6 +78,9 @@ contract.
 | CAPNICo release series | CAPI contract | Built against `sigs.k8s.io/cluster-api` |
 |---|---|---|
 | 0.0.x | v1beta2 | v1.13.4 |
+| 0.1.x | v1beta2 | v1.13.6 |
+| 0.2.x | v1beta2 | v1.13.6 |
+| 0.3.x | v1beta2 | v1.13.6 |
 
 `metadata.yaml` records the contract per release series; see
 [RELEASE.md](RELEASE.md) for when it changes.
