@@ -753,14 +753,22 @@ not request a failure domain or `spec.machineID`.
 Graceful reboot needs `PROVIDER_ADMIN` in the org of the provider that owns the
 machine.
 
-- When one org is both provider and tenant, give the same identity both roles.
+- When one org is both provider and tenant, and that provider owns every site
+  the tenant credential uses, give the same identity both roles. If the tenant
+  also uses a site that another provider owns, a credential with
+  `PROVIDER_ADMIN` makes NICo use the provider path for machine listing at that
+  site, which can return 403 and clear the published failure domains even with
+  `targetedInstanceCreation`. In that case keep the tenant credential
+  tenant-only and use a separate power-control identity.
 - When the orgs differ, create a second Secret with the provider `orgID` and
   name it in `NicoCluster.spec.powerControlIdentityRef.name`. A `NicoMachine`
   that sets `spec.siteID` uses its own `spec.powerControlIdentityRef.name`
   instead.
 
-You can skip this credential. The `nico.nvidia.com/reboot` annotation then falls
-back to a hard reboot. Refer to
+You can skip this credential. Without it, the `nico.nvidia.com/reboot` annotation
+first sends `GracefulRestart` with the regular credential. It falls back to a hard
+reboot only if NICo rejects that request or no workload Node boot ID changes within
+30 minutes. Refer to
 [machine reboot](https://github.com/dsx-ai-factory/cluster-api-provider-nico/blob/main/README.md#machine-reboot).
 
 ### What to Ask For
