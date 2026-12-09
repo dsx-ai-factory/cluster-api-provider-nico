@@ -77,7 +77,16 @@ the central promoter to act on, which has no equivalent here.
    tag. A field removed, renamed, or changed in meaning is breaking under
    **Versioning** above and needs a MAJOR bump. Update `metadata.yaml` if the
    major or minor version is new, or if the Cluster API contract version
-   supported by this release differs from the previous one.
+   supported by this release differs from the previous one. For every release,
+   also compare the contract in `metadata.yaml` and the
+   `sigs.k8s.io/cluster-api` version in `go.mod` with the compatibility table
+   in `README.md`. Add a row when the series is new, and split a row when a
+   patch release changes the module version. Read both values from the commit
+   that will be tagged, not from the tip of `main`: `make promote-rc` releases
+   the commit the candidate tag points at, so do this check before tagging the
+   candidate. If the table needs a change after a candidate exists, merge the
+   fix and tag a new candidate from that commit instead of promoting the old
+   one.
 
 3. **Ensure the intended release commit is on `main`** and its required checks
    have passed. If step 2 required a change, commit it and merge it through a
