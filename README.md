@@ -81,6 +81,7 @@ contract.
 | 0.1.x | v1beta2 | v1.13.6 |
 | 0.2.x | v1beta2 | v1.13.6 |
 | 0.3.x | v1beta2 | v1.13.6 |
+| 0.4.x | v1beta2 | v1.13.6 |
 
 `metadata.yaml` records the contract per release series; see
 [RELEASE.md](RELEASE.md) for when it changes.
