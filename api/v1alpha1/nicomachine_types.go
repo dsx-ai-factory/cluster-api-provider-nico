@@ -340,6 +340,11 @@ type NicoMachineStatus struct {
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=256
 	FailureDomain string `json:"failureDomain,omitempty"`
+
+	// AttemptedFailureDomain is the failure domain the latest instance create requested.
+	// +optional
+	// +kubebuilder:validation:MaxLength=256
+	AttemptedFailureDomain string `json:"attemptedFailureDomain,omitempty"`
 }
 
 // +kubebuilder:object:root=true
