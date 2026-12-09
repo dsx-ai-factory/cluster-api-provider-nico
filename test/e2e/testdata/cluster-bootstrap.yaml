@@ -4,34 +4,21 @@
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: capnico-e2e
----
-apiVersion: v1
-kind: Secret
-metadata:
-  name: nico-credentials
-  namespace: capnico-system
-type: Opaque
-stringData:
-  endpoint: http://fake-nico-api.fake-nico-api.svc.cluster.local:8090
-  orgID: org-1
-  tokenURL: http://fake-nico-api.fake-nico-api.svc.cluster.local:8090/token
-  clientID: fake-client
-  clientSecret: fake-secret
+  name: ${CLUSTER_NAME}
 ---
 apiVersion: infrastructure.cluster.x-k8s.io/v1alpha1
 kind: NicoCluster
 metadata:
-  name: capnico-e2e
-  namespace: capnico-e2e
+  name: ${CLUSTER_NAME}
+  namespace: ${CLUSTER_NAME}
 spec:
   siteID: site-1
 ---
 apiVersion: infrastructure.cluster.x-k8s.io/v1alpha1
 kind: NicoMachineTemplate
 metadata:
-  name: capnico-e2e-control-plane
-  namespace: capnico-e2e
+  name: ${CLUSTER_NAME}-control-plane
+  namespace: ${CLUSTER_NAME}
 spec:
   template:
     spec:
@@ -43,15 +30,19 @@ spec:
       # Assigns the Docker alias targeted by the control-plane API proxy.
       labels:
         capnico-fake/control-plane: "true"
+        capnico-fake/cluster: ${CLUSTER_NAME}
+        capnico-fake/control-plane-hostname: ${CONTROL_PLANE_HOSTNAME}
 ---
 apiVersion: infrastructure.cluster.x-k8s.io/v1alpha1
 kind: NicoMachineTemplate
 metadata:
-  name: capnico-e2e-workers
-  namespace: capnico-e2e
+  name: ${CLUSTER_NAME}-workers
+  namespace: ${CLUSTER_NAME}
 spec:
   template:
     spec:
+      labels:
+        capnico-fake/cluster: ${CLUSTER_NAME}
       vpcID: vpc-1
       instanceTypeID: type-1
       cloudInitInjectHostname: true
@@ -61,8 +52,8 @@ spec:
 apiVersion: cluster.x-k8s.io/v1beta2
 kind: Cluster
 metadata:
-  name: capnico-e2e
-  namespace: capnico-e2e
+  name: ${CLUSTER_NAME}
+  namespace: ${CLUSTER_NAME}
   labels:
     cni: kindnet
 spec:
@@ -80,17 +71,17 @@ spec:
   controlPlaneRef:
     apiGroup: controlplane.cluster.x-k8s.io
     kind: KubeadmControlPlane
-    name: capnico-e2e-control-plane
+    name: ${CLUSTER_NAME}-control-plane
   infrastructureRef:
     apiGroup: infrastructure.cluster.x-k8s.io
     kind: NicoCluster
-    name: capnico-e2e
+    name: ${CLUSTER_NAME}
 ---
 apiVersion: controlplane.cluster.x-k8s.io/v1beta2
 kind: KubeadmControlPlane
 metadata:
-  name: capnico-e2e-control-plane
-  namespace: capnico-e2e
+  name: ${CLUSTER_NAME}-control-plane
+  namespace: ${CLUSTER_NAME}
 spec:
   replicas: 1
   version: ${KUBERNETES_VERSION}
@@ -99,7 +90,7 @@ spec:
       infrastructureRef:
         apiGroup: infrastructure.cluster.x-k8s.io
         kind: NicoMachineTemplate
-        name: capnico-e2e-control-plane
+        name: ${CLUSTER_NAME}-control-plane
   kubeadmConfigSpec:
     files:
       - path: /etc/kubernetes/patches/kubeletconfiguration0+strategic.json
@@ -143,8 +134,8 @@ spec:
 apiVersion: bootstrap.cluster.x-k8s.io/v1beta2
 kind: KubeadmConfigTemplate
 metadata:
-  name: capnico-e2e-workers
-  namespace: capnico-e2e
+  name: ${CLUSTER_NAME}-workers
+  namespace: ${CLUSTER_NAME}
 spec:
   template:
     spec:
@@ -168,33 +159,33 @@ spec:
 apiVersion: cluster.x-k8s.io/v1beta2
 kind: MachineDeployment
 metadata:
-  name: capnico-e2e-workers
-  namespace: capnico-e2e
+  name: ${CLUSTER_NAME}-workers
+  namespace: ${CLUSTER_NAME}
 spec:
-  clusterName: capnico-e2e
+  clusterName: ${CLUSTER_NAME}
   replicas: 1
   selector:
     matchLabels: {}
   template:
     spec:
-      clusterName: capnico-e2e
+      clusterName: ${CLUSTER_NAME}
       version: ${KUBERNETES_VERSION}
       bootstrap:
         configRef:
           apiGroup: bootstrap.cluster.x-k8s.io
           kind: KubeadmConfigTemplate
-          name: capnico-e2e-workers
+          name: ${CLUSTER_NAME}-workers
       infrastructureRef:
         apiGroup: infrastructure.cluster.x-k8s.io
         kind: NicoMachineTemplate
-        name: capnico-e2e-workers
+        name: ${CLUSTER_NAME}-workers
 ---
 # Installs vendored kindnet from a ConfigMap created by bootstrap_test.go.
 apiVersion: addons.cluster.x-k8s.io/v1beta2
 kind: ClusterResourceSet
 metadata:
-  name: capnico-e2e-kindnet
-  namespace: capnico-e2e
+  name: ${CLUSTER_NAME}-kindnet
+  namespace: ${CLUSTER_NAME}
 spec:
   clusterSelector:
     matchLabels:
