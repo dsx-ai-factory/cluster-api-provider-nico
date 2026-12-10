@@ -28,22 +28,26 @@ the same image whenever they name the same commit.
 | Registry | Audience | Receives |
 | --- | --- | --- |
 | NVCR, at `NVCR_NKE_IMAGE` and `NVCR_DSX_IMAGE` | NVIDIA-internal | every `main` commit as `sha-<commit>`, `edge` and `latest`, plus every tag |
-| `ghcr.io/dsx-ai-factory/cluster-api-provider-nico/controller` | ⚠️ see below | tagged versions only, release candidates included |
-| `ghcr.io/dsx-ai-factory/cluster-api-provider-nico/charts` | ⚠️ see below | the Helm chart, as `capi-provider-nico` |
+| `ghcr.io/dsx-ai-factory/cluster-api-provider-nico/controller` | Public, anonymous pull | tagged versions only, release candidates included |
+| `ghcr.io/dsx-ai-factory/cluster-api-provider-nico/charts` | Public, anonymous pull | the Helm chart, as `capi-provider-nico` |
 
-⚠️ **GHCR packages are not public yet.** This repository is `internal`, and a new
-GHCR package inherits that visibility rather than taking it from the registry.
-Repository visibility does not change it either — each package has to be made
-public in its own settings. **Until that is done, "GHCR" here means "reachable
-without an NGC login", not "reachable anonymously."** The same applies to the
-existing image package.
+Users outside NVIDIA install from GHCR and the GitHub Release. The NVCR and NGC
+destinations need NVIDIA credentials and matter only to the maintainers who cut
+releases.
 
-The chart is published twice, once per registry, because a chart has to name an
-image its reader can reach: the NGC copy names the DSX image, the GHCR copy names
-the GHCR image. `charts/` is a convention this repository follows, not something
-the registry enforces — the separation holds because the workflow pushes the
-image to `<repo>/controller` and the chart to `<repo>/charts`, and it would stop
-holding if either changed.
+Both GHCR packages are public. A GHCR package has its own visibility, set in its
+package settings, and does not follow later changes to the repository's
+visibility. A new package, such as the one a renamed or moved repository pushes
+to, has to be made public before it is released. The release checks this itself
+(**Verify GHCR anonymous pull** below) and stops before the GitHub Release if
+either package cannot be pulled anonymously.
+
+The chart is published three times, because a chart has to name an image its
+reader can reach: the NGC (DSX) and NKE copies name their NVCR images, and the
+GHCR copy names the GHCR image. `charts/` is a convention this repository
+follows, not something the registry enforces — the separation holds because the
+workflow pushes the image to `<repo>/controller` and the chart to
+`<repo>/charts`, and it would stop holding if either changed.
 
 The NKE org is the promotion source; the DSX org is where internal consumers
 point. GHCR receives only the multi-arch index for a tag, so the
@@ -119,6 +123,11 @@ the central promoter to act on, which has no equivalent here.
      `oci://ghcr.io/dsx-ai-factory/cluster-api-provider-nico/charts`. It fails if the
      rendered manager still names an NVCR image, because that failure would
      otherwise surface only at install time.
+   - **Verify GHCR anonymous pull** runs on a GitHub-hosted runner with no
+     credentials and fetches the tag's image and chart manifests from GHCR. It
+     fails, naming the package, when a package is not public or the tag is
+     missing, for the same reason: users outside NVIDIA would otherwise find out
+     at install time.
    - **Create GitHub Release** creates the release as a **draft**, asks GitHub
      to generate notes from merged pull requests, and attaches the promoted
      digest and the clusterctl provider artifacts `metadata.yaml` and
@@ -150,9 +159,13 @@ the central promoter to act on, which has no equivalent here.
    - GitHub Release: `https://github.com/dsx-ai-factory/cluster-api-provider-nico/releases`
    - GHCR image: `ghcr.io/dsx-ai-factory/cluster-api-provider-nico/controller:v<VERSION>`
    - GHCR chart: `helm pull oci://ghcr.io/dsx-ai-factory/cluster-api-provider-nico/charts/capi-provider-nico --version <VERSION>`
-   - NVCR images: `<NVCR_NKE_IMAGE>:v<VERSION>` and `<NVCR_DSX_IMAGE>:v<VERSION>`
-   - NGC chart: `ngc registry chart info <DSX_NGC_ORG>/<DSX_NGC_TEAM>/capi-provider-nico`
-   - NKE chart: `helm pull oci://nvcr.io/j7sbcjl3qgta/capi-provider-nico --version <VERSION>`
+
+     Both GHCR pulls work logged out of `ghcr.io`, as they do for users. The
+     release has already checked this.
+   - With NVIDIA credentials:
+     - NVCR images: `<NVCR_NKE_IMAGE>:v<VERSION>` and `<NVCR_DSX_IMAGE>:v<VERSION>`
+     - NGC chart: `ngc registry chart info <DSX_NGC_ORG>/<DSX_NGC_TEAM>/capi-provider-nico`
+     - NKE chart: `helm pull oci://nvcr.io/j7sbcjl3qgta/capi-provider-nico --version <VERSION>`
    - The digests agree, which is the point of promoting rather than rebuilding:
 
      ```bash
