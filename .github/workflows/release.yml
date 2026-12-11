@@ -518,10 +518,72 @@ jobs:
           helm push "${chart_pkg}" \
             "oci://ghcr.io/${GITHUB_REPOSITORY,,}/charts"
 
+  # GHCR is where users outside NVIDIA pull the release from, so the release
+  # waits until its image and chart can be pulled without credentials. A GHCR
+  # package does not take its visibility from the repository; a new package,
+  # or one whose visibility was changed, would otherwise surface only at a
+  # user's first install. This job logs in nowhere and has no token.
+  verify-ghcr-public:
+    if: github.repository == 'dsx-ai-factory/cluster-api-provider-nico'
+    name: Verify GHCR anonymous pull
+    runs-on: ubuntu-latest
+    needs: [promote-ghcr, chart-ghcr]
+    timeout-minutes: 5
+    steps:
+      - name: Fetch the image and chart manifests anonymously
+        shell: bash
+        env:
+          IMAGE: ${{ needs.promote-ghcr.outputs.image }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${IMAGE}" ]]; then
+            echo "::error::promote-ghcr did not report an image"
+            exit 1
+          fi
+          accept="application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json"
+
+          # check <ghcr.io/repository> <tag>: an anonymous pull token, then the
+          # tag's manifest with it. GHCR refuses the token (403) for a package
+          # that is not public, and answers the manifest request 404 for a
+          # missing tag.
+          check() {
+            local repo="${1#ghcr.io/}" tag="$2" response status token=""
+            response="$(curl -sS -w '\n%{http_code}' \
+              "https://ghcr.io/token?scope=repository:${repo}:pull")" || response=$'\n000'
+            status="${response##*$'\n'}"
+            if [[ "${status}" == 200 ]]; then
+              token="$(sed -n 's/.*"token":"\([^"]*\)".*/\1/p' <<< "${response%$'\n'*}")"
+              if [[ -z "${token}" ]]; then
+                echo "::error::GHCR answered the anonymous token request for ${1} without a token"
+                return 1
+              fi
+              status="$(curl -sS -o /dev/null -w '%{http_code}' \
+                -H "Authorization: Bearer ${token}" -H "Accept: ${accept}" \
+                "https://ghcr.io/v2/${repo}/manifests/${tag}")" || status="000"
+            fi
+            case "${status}" in
+              200) echo "${1}:${tag} can be pulled anonymously" ;;
+              401|403)
+                echo "::error::${1} is not public (HTTP ${status}); make the GHCR package public in its package settings, then re-run this job"
+                return 1 ;;
+              404)
+                echo "::error::${1}:${tag} was not found (HTTP 404), though the job that pushes it succeeded"
+                return 1 ;;
+              *)
+                echo "::error::fetching the ${1}:${tag} manifest anonymously returned HTTP ${status}"
+                return 1 ;;
+            esac
+          }
+
+          failed=0
+          check "${IMAGE}" "${GITHUB_REF_NAME}" || failed=1
+          check "ghcr.io/${GITHUB_REPOSITORY,,}/charts/capi-provider-nico" "${GITHUB_REF_NAME#v}" || failed=1
+          exit "${failed}"
+
   release:
     name: Create GitHub Release
     runs-on: linux-amd64-cpu16
-    needs: [promote-ghcr, chart-ghcr, sbom]
+    needs: [promote-ghcr, chart-ghcr, sbom, verify-ghcr-public]
     timeout-minutes: 15
     permissions:
       contents: write
