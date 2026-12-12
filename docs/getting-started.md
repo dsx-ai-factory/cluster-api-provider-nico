@@ -434,8 +434,13 @@ image.
   Mirror it into your own registry if the cluster cannot reach `ghcr.io`.
 - Reach the OAuth `tokenURL`, which is often a different host from the API.
 
-Separate provider and tenant organizations are supported, but one token must
-carry the required role in both.
+The identity behind this credential needs the `TENANT_ADMIN` role in the org
+that `orgID` names. Failure-domain placement and `spec.machineID` also need the
+`targetedInstanceCreation` tenant capability, and graceful reboot needs
+`PROVIDER_ADMIN` in the provider org. Separate provider and tenant orgs are
+supported through a second Secret. Before you request the client, read
+[NICo Identity Requirements](#nico-identity-requirements) for the role per
+operation and the capability.
 
 If the management cluster reaches NICo through an HTTP proxy, set the standard
 `HTTPS_PROXY`, `HTTP_PROXY`, and `NO_PROXY` variables on the controller. It reads
@@ -711,6 +716,75 @@ up to a minute per object so a large cluster does not requeue in lockstep.
 If an instance is created but no node ever appears, CAPNICo has done its job and
 the problem is below it, in the iPXE image, cloud-init, or network reachability
 to the control-plane endpoint.
+
+## NICo Identity Requirements
+
+Use this section to request a client from your identity team and a tenant setup
+from your site operator. The identity behind the Secret needs `TENANT_ADMIN` in
+the `orgID` org, and the tenant needs an
+[allocation at the site](#2-check-the-instance-types-have-allocations).
+
+| CAPNICo operation | Role | Tenant capability |
+|---|---|---|
+| Create, read, label, hard reboot, and delete instances | `TENANT_ADMIN` | None |
+| Discover failure domains, create in a failure domain, or create with `spec.machineID` | `TENANT_ADMIN` | `targetedInstanceCreation` at the site |
+| Graceful reboot | `PROVIDER_ADMIN` in the provider org | None |
+
+How the org and role reach the token depends on the NICo issuer configuration.
+Refer to the
+[issuer configuration guide](https://github.com/dsx-ai-factory/infra-controller/blob/main/rest-api/auth/README.md)
+and
+[organization and permissions](https://github.com/dsx-ai-factory/infra-controller/blob/main/docs/configuration/org-permissions.md)
+in the infra-controller repository.
+
+### The Tenant Capability
+
+A NICo Provider Admin grants `targetedInstanceCreation` on the tenant account,
+as described in
+[granting targeted instance creation](https://github.com/dsx-ai-factory/infra-controller/blob/main/docs/configuration/tenant_management.md#granting-targeted-instance-creation).
+A per-site grant must cover every site where you use these features, including a
+site that a `NicoMachine` sets in `spec.siteID`.
+
+Without the capability, a tenant-only identity still creates instances that do
+not request a failure domain or `spec.machineID`.
+
+### The Optional Power-Control Credential
+
+Graceful reboot needs `PROVIDER_ADMIN` in the org of the provider that owns the
+machine.
+
+- When one org is both provider and tenant, and that provider owns every site
+  the tenant credential uses, give the same identity both roles. If the tenant
+  also uses a site that another provider owns, a credential with
+  `PROVIDER_ADMIN` makes NICo use the provider path for machine listing at that
+  site, which can return 403 and clear the published failure domains even with
+  `targetedInstanceCreation`. In that case keep the tenant credential
+  tenant-only and use a separate power-control identity.
+- When the orgs differ, create a second Secret with the provider `orgID` and
+  name it in `NicoCluster.spec.powerControlIdentityRef.name`. A `NicoMachine`
+  that sets `spec.siteID` uses its own `spec.powerControlIdentityRef.name`
+  instead.
+
+You can skip this credential. Without it, the `nico.nvidia.com/reboot` annotation
+first sends `GracefulRestart` with the regular credential. It falls back to a hard
+reboot only if NICo rejects that request or no workload Node boot ID changes within
+30 minutes. Refer to
+[machine reboot](https://github.com/dsx-ai-factory/cluster-api-provider-nico/blob/main/README.md#machine-reboot).
+
+### What to Ask For
+
+1. An OAuth client that supports the client credentials grant, with its token
+   URL, client ID, client secret, and any required scope and audience.
+2. `TENANT_ADMIN` for that client in the tenant org.
+3. An allocation at the site for each instance type the cluster provisions.
+4. `targetedInstanceCreation` for the tenant, if you use failure domains or
+   `spec.machineID`.
+5. `PROVIDER_ADMIN` in the provider org, if you want graceful reboot.
+
+Then build the Secret as
+[step 3](#3-get-a-machine-usable-credential) shows, and prove it with the
+throwaway cluster in
+[step 5](#5-prove-the-credentials-before-creating-machines).
 
 ## What Has to Be in the OS Image
 
