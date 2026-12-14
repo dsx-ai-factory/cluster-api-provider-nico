@@ -28,22 +28,27 @@ the same image whenever they name the same commit.
 | Registry | Audience | Receives |
 | --- | --- | --- |
 | NVCR, at `NVCR_NKE_IMAGE` and `NVCR_DSX_IMAGE` | NVIDIA-internal | every `main` commit as `sha-<commit>`, `edge` and `latest`, plus every tag |
-| `ghcr.io/dsx-ai-factory/cluster-api-provider-nico/controller` | ⚠️ see below | tagged versions only, release candidates included |
-| `ghcr.io/dsx-ai-factory/cluster-api-provider-nico/charts` | ⚠️ see below | the Helm chart, as `capi-provider-nico` |
+| `ghcr.io/dsx-ai-factory/cluster-api-provider-nico/controller` | Public, anonymous pull | tagged versions only, release candidates included |
+| `ghcr.io/dsx-ai-factory/cluster-api-provider-nico/charts` | Public, anonymous pull | the Helm chart, as `capi-provider-nico` |
 
-⚠️ **GHCR packages are not public yet.** This repository is `internal`, and a new
-GHCR package inherits that visibility rather than taking it from the registry.
-Repository visibility does not change it either — each package has to be made
-public in its own settings. **Until that is done, "GHCR" here means "reachable
-without an NGC login", not "reachable anonymously."** The same applies to the
-existing image package.
+Users outside NVIDIA install from GHCR and the GitHub Release. The NVCR and NGC
+destinations need NVIDIA credentials and matter only to the maintainers who cut
+releases.
 
-The chart is published twice, once per registry, because a chart has to name an
-image its reader can reach: the NGC copy names the DSX image, the GHCR copy names
-the GHCR image. `charts/` is a convention this repository follows, not something
-the registry enforces — the separation holds because the workflow pushes the
-image to `<repo>/controller` and the chart to `<repo>/charts`, and it would stop
-holding if either changed.
+Both GHCR packages are public. A GHCR package has its own visibility, set in its
+package settings, and does not follow later changes to the repository's
+visibility. A new package starts private, and the release workflow can still push
+to it, so the release succeeds while users outside NVIDIA get a 401. The first
+release after the repository is renamed or moved, or after a new image or chart
+is added, pushes to a new package: make it public in its package settings, then
+run the logged-out GHCR pulls under **Verify** below.
+
+The chart is published three times, because a chart has to name an image its
+reader can reach: the NGC (DSX) and NKE copies name their NVCR images, and the
+GHCR copy names the GHCR image. `charts/` is a convention this repository
+follows, not something the registry enforces — the separation holds because the
+workflow pushes the image to `<repo>/controller` and the chart to
+`<repo>/charts`, and it would stop holding if either changed.
 
 The NKE org is the promotion source; the DSX org is where internal consumers
 point. GHCR receives only the multi-arch index for a tag, so the
@@ -150,9 +155,13 @@ the central promoter to act on, which has no equivalent here.
    - GitHub Release: `https://github.com/dsx-ai-factory/cluster-api-provider-nico/releases`
    - GHCR image: `ghcr.io/dsx-ai-factory/cluster-api-provider-nico/controller:v<VERSION>`
    - GHCR chart: `helm pull oci://ghcr.io/dsx-ai-factory/cluster-api-provider-nico/charts/capi-provider-nico --version <VERSION>`
-   - NVCR images: `<NVCR_NKE_IMAGE>:v<VERSION>` and `<NVCR_DSX_IMAGE>:v<VERSION>`
-   - NGC chart: `ngc registry chart info <DSX_NGC_ORG>/<DSX_NGC_TEAM>/capi-provider-nico`
-   - NKE chart: `helm pull oci://nvcr.io/j7sbcjl3qgta/capi-provider-nico --version <VERSION>`
+
+     Run both GHCR pulls logged out of `ghcr.io`, as users do. A 401 or 403
+     means the package is not public; make it public in its package settings.
+   - With NVIDIA credentials:
+     - NVCR images: `<NVCR_NKE_IMAGE>:v<VERSION>` and `<NVCR_DSX_IMAGE>:v<VERSION>`
+     - NGC chart: `ngc registry chart info <DSX_NGC_ORG>/<DSX_NGC_TEAM>/capi-provider-nico`
+     - NKE chart: `helm pull oci://nvcr.io/j7sbcjl3qgta/capi-provider-nico --version <VERSION>`
    - The digests agree, which is the point of promoting rather than rebuilding:
 
      ```bash
