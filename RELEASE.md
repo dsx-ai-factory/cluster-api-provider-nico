@@ -37,10 +37,11 @@ releases.
 
 Both GHCR packages are public. A GHCR package has its own visibility, set in its
 package settings, and does not follow later changes to the repository's
-visibility. A new package, such as the one a renamed or moved repository pushes
-to, has to be made public before it is released. The release checks this itself
-(**Verify GHCR anonymous pull** below) and stops before the GitHub Release if
-either package cannot be pulled anonymously.
+visibility. A new package starts private, and the release workflow can still push
+to it, so the release succeeds while users outside NVIDIA get a 401. The first
+release after the repository is renamed or moved, or after a new image or chart
+is added, pushes to a new package: make it public in its package settings, then
+run the logged-out GHCR pulls under **Verify** below.
 
 The chart is published three times, because a chart has to name an image its
 reader can reach: the NGC (DSX) and NKE copies name their NVCR images, and the
@@ -123,11 +124,6 @@ the central promoter to act on, which has no equivalent here.
      `oci://ghcr.io/dsx-ai-factory/cluster-api-provider-nico/charts`. It fails if the
      rendered manager still names an NVCR image, because that failure would
      otherwise surface only at install time.
-   - **Verify GHCR anonymous pull** runs on a GitHub-hosted runner with no
-     credentials and fetches the tag's image and chart manifests from GHCR. It
-     fails, naming the package, when a package is not public or the tag is
-     missing, for the same reason: users outside NVIDIA would otherwise find out
-     at install time.
    - **Create GitHub Release** creates the release as a **draft**, asks GitHub
      to generate notes from merged pull requests, and attaches the promoted
      digest and the clusterctl provider artifacts `metadata.yaml` and
@@ -160,8 +156,8 @@ the central promoter to act on, which has no equivalent here.
    - GHCR image: `ghcr.io/dsx-ai-factory/cluster-api-provider-nico/controller:v<VERSION>`
    - GHCR chart: `helm pull oci://ghcr.io/dsx-ai-factory/cluster-api-provider-nico/charts/capi-provider-nico --version <VERSION>`
 
-     Both GHCR pulls work logged out of `ghcr.io`, as they do for users. The
-     release has already checked this.
+     Run both GHCR pulls logged out of `ghcr.io`, as users do. A 401 or 403
+     means the package is not public; make it public in its package settings.
    - With NVIDIA credentials:
      - NVCR images: `<NVCR_NKE_IMAGE>:v<VERSION>` and `<NVCR_DSX_IMAGE>:v<VERSION>`
      - NGC chart: `ngc registry chart info <DSX_NGC_ORG>/<DSX_NGC_TEAM>/capi-provider-nico`
