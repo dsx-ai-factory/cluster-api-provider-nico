@@ -46,157 +46,45 @@ jobs:
             exit 1
           fi
 
-  promote-nvcr:
+  # One build per NGC org: they share nvcr.io but need different keys. The NKE
+  # build is also the one published to GHCR.
+  image-nke:
     if: github.repository == 'dsx-ai-factory/cluster-api-provider-nico'
-    name: Tag NVCR (${{ matrix.dest.name }})
+    name: Image (NKE)
     needs: [validate-metadata]
-    runs-on: linux-amd64-cpu16
-    environment: nvcr
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        dest:
-          - name: nke
-            var: NVCR_NKE_IMAGE
-            secret: NVCR_NKE_AUTH_TOKEN
-          - name: dsx
-            var: NVCR_DSX_IMAGE
-            secret: NGC_REGISTRY_TOKEN_DSX
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # `make crane` downloads the released binary now, not `go install`s it,
-      # so this job no longer needs a Go toolchain.
-      - name: Build crane
-        run: make crane
-
-      # `$oauthtoken` is NGC's literal username, not a variable reference.
-      - name: Login to NVCR
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: nvcr.io
-          username: "$oauthtoken"
-          password: ${{ secrets[matrix.dest.secret] }}
-
-      # `crane tag` repoints a tag at an existing digest without transferring
-      # anything, so this publishes no new bits.
-      - name: Tag the release digest
-        shell: bash
-        env:
-          IMAGE: ${{ vars[matrix.dest.var] }}
-        run: |
-          set -euo pipefail
-          if [[ -z "${IMAGE}" ]]; then
-            echo "::error::${{ matrix.dest.var }} is not set in the nvcr environment"
-            exit 1
-          fi
-
-          src="${IMAGE}:sha-${GITHUB_SHA}"
-          if ! digest="$(bin/crane digest "${src}")"; then
-            echo "::error::${src} does not exist. A release tag has to point at a commit that was built and published from main."
-            exit 1
-          fi
-
-          bin/crane tag "${src}" "${GITHUB_REF_NAME}"
-          echo "- \`${IMAGE}:${GITHUB_REF_NAME}\` is \`${digest}\`" >> "${GITHUB_STEP_SUMMARY}"
-
-  promote-ghcr:
-    if: github.repository == 'dsx-ai-factory/cluster-api-provider-nico'
-    name: Promote to GHCR
-    runs-on: linux-amd64-cpu16
-    needs: [promote-nvcr]
-    environment: nvcr
-    timeout-minutes: 15
     permissions:
       contents: read
       packages: write
-    outputs:
-      image: ${{ steps.promote.outputs.image }}
-      digest: ${{ steps.promote.outputs.digest }}
-      digest_amd64: ${{ steps.promote.outputs.digest_amd64 }}
-      digest_arm64: ${{ steps.promote.outputs.digest_arm64 }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/image.yml
+    with:
+      image_var: NVCR_NKE_IMAGE
+      release: true
+      ghcr: true
+    secrets:
+      NGC_TOKEN: ${{ secrets.NVCR_NKE_AUTH_TOKEN }}
 
-      # `make crane` downloads the released binary now, not `go install`s it,
-      # so this job no longer needs a Go toolchain.
-      - name: Build crane
-        run: make crane
-
-      - name: Login to NVCR
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: nvcr.io
-          username: "$oauthtoken"
-          password: ${{ secrets.NVCR_NKE_AUTH_TOKEN }}
-
-      - name: Login to GHCR
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      # Only the index is copied. Its per-arch children come with it, so the
-      # per-arch tags NVCR carries as build byproducts stay off the public
-      # registry; the SBOM job addresses those children by digest instead.
-      - name: Copy the digest to GHCR
-        id: promote
-        shell: bash
-        env:
-          SOURCE: ${{ vars.NVCR_NKE_IMAGE }}
-        run: |
-          set -euo pipefail
-          if [[ -z "${SOURCE}" ]]; then
-            echo "::error::NVCR_NKE_IMAGE is not set in the nvcr environment"
-            exit 1
-          fi
-
-          # Lowercased because GHCR rejects uppercase paths and the owner is NVIDIA.
-          #
-          # `/controller`, not the bare repository name, so the chart can
-          # publish under <repo>/charts/ without the two sharing one OCI
-          # repository. On the other two CAPI repos they did share one, told
-          # apart only by whether the tag carried a "v".
-          image="ghcr.io/${GITHUB_REPOSITORY,,}/controller"
-
-          src="${SOURCE}:sha-${GITHUB_SHA}"
-          if ! digest="$(bin/crane digest "${src}")"; then
-            echo "::error::${src} does not exist. A release tag has to point at a commit that was built and published from main."
-            exit 1
-          fi
-
-          bin/crane copy "${src}" "${image}:${GITHUB_REF_NAME}"
-          bin/crane tag "${image}:${GITHUB_REF_NAME}" "sha-${GITHUB_SHA}"
-
-          # Read the children off the source: the copy preserves digests, so
-          # these are the same manifests, without a read-after-write on GHCR.
-          {
-            echo "image=${image}"
-            echo "digest=${digest}"
-            for arch in amd64 arm64; do
-              echo "digest_${arch}=$(bin/crane digest --platform "linux/${arch}" "${src}")"
-            done
-          } >> "${GITHUB_OUTPUT}"
-
-          {
-            echo "- \`${image}:${GITHUB_REF_NAME}\` is \`${digest}\`"
-            echo "- promoted from \`${src}\`, not rebuilt"
-          } >> "${GITHUB_STEP_SUMMARY}"
+  image-dsx:
+    if: github.repository == 'dsx-ai-factory/cluster-api-provider-nico'
+    name: Image (DSX)
+    needs: [validate-metadata]
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/image.yml
+    with:
+      image_var: NVCR_DSX_IMAGE
+      release: true
+    secrets:
+      NGC_TOKEN: ${{ secrets.NGC_REGISTRY_TOKEN_DSX }}
 
   sbom:
     name: SBOM (${{ matrix.arch }})
     runs-on: linux-amd64-cpu16
-    needs: [promote-ghcr]
+    needs: [image-nke]
     timeout-minutes: 15
     permissions:
       contents: read
@@ -217,7 +105,7 @@ jobs:
       - name: Generate SPDX SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
-          image: ${{ needs.promote-ghcr.outputs.image }}@${{ needs.promote-ghcr.outputs[format('digest_{0}', matrix.arch)] }}
+          image: ${{ needs.image-nke.outputs.image }}@${{ needs.image-nke.outputs[format('digest-{0}', matrix.arch)] }}
           format: spdx-json
           artifact-name: cluster-api-provider-nico-sbom-linux-${{ matrix.arch }}.spdx.json
           upload-artifact: true
@@ -226,7 +114,7 @@ jobs:
   scan-image:
     name: Scan image (${{ matrix.arch }})
     runs-on: linux-amd64-cpu16
-    needs: [promote-ghcr]
+    needs: [image-nke]
     timeout-minutes: 30
     permissions:
       contents: read
@@ -249,7 +137,7 @@ jobs:
         id: scan
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
-          image: ${{ needs.promote-ghcr.outputs.image }}@${{ needs.promote-ghcr.outputs[format('digest_{0}', matrix.arch)] }}
+          image: ${{ needs.image-nke.outputs.image }}@${{ needs.image-nke.outputs[format('digest-{0}', matrix.arch)] }}
           severity-cutoff: medium
           output-format: sarif
           only-fixed: true
@@ -285,7 +173,7 @@ jobs:
     if: github.repository == 'dsx-ai-factory/cluster-api-provider-nico'
     name: Chart (NGC)
     runs-on: linux-amd64-cpu16
-    needs: [promote-nvcr]
+    needs: [image-dsx]
     environment: nvcr
     timeout-minutes: 15
     permissions:
@@ -379,7 +267,7 @@ jobs:
     if: github.repository == 'dsx-ai-factory/cluster-api-provider-nico'
     name: Chart (NKE)
     runs-on: linux-amd64-cpu16
-    needs: [promote-nvcr]
+    needs: [image-nke]
     environment: nvcr
     timeout-minutes: 15
     permissions:
@@ -460,7 +348,7 @@ jobs:
     if: github.repository == 'dsx-ai-factory/cluster-api-provider-nico'
     name: Chart (GHCR)
     runs-on: linux-amd64-cpu16
-    needs: [promote-ghcr]
+    needs: [image-nke]
     timeout-minutes: 15
     permissions:
       contents: read
@@ -478,11 +366,11 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          IMAGE: ${{ needs.promote-ghcr.outputs.image }}
+          IMAGE: ${{ needs.image-nke.outputs.image }}
         run: |
           set -euo pipefail
           if [[ -z "${IMAGE}" ]]; then
-            echo "::error::promote-ghcr did not report an image"
+            echo "::error::image-nke did not report a GHCR image"
             exit 1
           fi
 
@@ -521,7 +409,7 @@ jobs:
   release:
     name: Create GitHub Release
     runs-on: linux-amd64-cpu16
-    needs: [promote-ghcr, chart-ghcr, sbom]
+    needs: [image-nke, image-dsx, chart-ghcr, sbom]
     timeout-minutes: 15
     permissions:
       contents: write
@@ -543,7 +431,7 @@ jobs:
       # the release itself, not just generated.
       - name: Generate clusterctl provider artifacts
         env:
-          IMAGE: ${{ needs.promote-ghcr.outputs.image }}
+          IMAGE: ${{ needs.image-nke.outputs.image }}
         run: |
           set -euo pipefail
           make kustomize
@@ -589,8 +477,8 @@ jobs:
       - name: Prepare release body
         id: release-body
         env:
-          IMAGE: ${{ needs.promote-ghcr.outputs.image }}
-          DIGEST: ${{ needs.promote-ghcr.outputs.digest }}
+          IMAGE: ${{ needs.image-nke.outputs.image }}
+          DIGEST: ${{ needs.image-nke.outputs.digest }}
         run: |
           set -euo pipefail
           {

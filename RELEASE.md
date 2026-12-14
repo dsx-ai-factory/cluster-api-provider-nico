@@ -17,18 +17,17 @@ credentials Secrets, or `clusterctl` configuration before upgrading.
 
 Releases are cut on demand. There is no fixed schedule.
 
-## Registries and promotion
+## Registries and Publishing
 
-Nothing is built for a release. Every commit merged to `main` is built once and
-published to NVCR as `sha-<commit>`, and tagging a release renames that exact
-digest and copies it to GHCR. A release therefore ships the image that has
-already been running as `edge`, byte for byte, and `v1.2.3-rc.1` and `v1.2.3` are
-the same image whenever they name the same commit.
+Every `main` commit and every release tag is built, attested, verified, and only
+then published, so the digest that is signed is the digest that ships. A release
+is therefore the same source as `edge`, not the same image, and an RC and its
+final release are not necessarily the same digest.
 
 | Registry | Audience | Receives |
 | --- | --- | --- |
-| NVCR, at `NVCR_NKE_IMAGE` and `NVCR_DSX_IMAGE` | NVIDIA-internal | every `main` commit as `sha-<commit>`, `edge` and `latest`, plus every tag |
-| `ghcr.io/dsx-ai-factory/cluster-api-provider-nico/controller` | ⚠️ see below | tagged versions only, release candidates included |
+| NVCR, at `NVCR_NKE_IMAGE` and `NVCR_DSX_IMAGE` | NVIDIA-internal | every `main` commit as `sha-<commit>`, `edge` and `latest`, plus every tag as `<tag>` |
+| `ghcr.io/dsx-ai-factory/cluster-api-provider-nico/controller` | ⚠️ see below | tagged versions only, release candidates included, as `<tag>` and `sha-<commit>` |
 | `ghcr.io/dsx-ai-factory/cluster-api-provider-nico/charts` | ⚠️ see below | the Helm chart, as `capi-provider-nico` |
 
 ⚠️ **GHCR packages are not public yet.** This repository is `internal`, and a new
@@ -45,22 +44,19 @@ the registry enforces — the separation holds because the workflow pushes the
 image to `<repo>/controller` and the chart to `<repo>/charts`, and it would stop
 holding if either changed.
 
-The NKE org is the promotion source; the DSX org is where internal consumers
-point. GHCR receives only the multi-arch index for a tag, so the
-per-arch tags a build produces stay internal, and untagged commits never become
-public at all. Its path is derived from the repository rather than written into
-the workflow, so renaming or moving the repository moves the published image with
-it.
+Each NGC org gets its own build, because the orgs need different keys for the
+same registry, so their copies of a tag have different digests. GHCR gets the NKE
+build, and only for tags. Every build also leaves an unverified `candidate-*` tag
+in its NGC org.
 
-The one constraint this imposes is that **a tag must point at a commit that was
-built on `main`.** Tagging anything else fails with an error naming the missing
-`sha-<commit>`, rather than quietly building something that was never tested.
+**A release tag is never rebuilt.** The build stops if `<tag>` already exists.
+**Re-run failed jobs** finishes an interrupted release; to rebuild one, delete
+its tags first.
 
-Promotion uses [crane](https://github.com/google/go-containerregistry), pinned in
-the `Makefile` as `CRANE_VERSION` and built by `make crane`, so a maintainer can
-run the same copy by hand. Kubernetes promotes with `kpromo` instead, but its
-provider-side command only opens a pull request against `kubernetes/k8s.io` for
-the central promoter to act on, which has no equivalent here.
+`image.yml` calls the shared `docker-build` action and `attest-image.yml` workflow
+from [dsx-github-actions](https://github.com/dsx-ai-factory/dsx-github-actions).
+The attestations stay in GitHub's store and name the GHCR repository, which keeps
+the NGC path out of them; verification matches by digest.
 
 ## Steps to release
 
@@ -92,20 +88,19 @@ the central promoter to act on, which has no equivalent here.
    have passed. If step 2 required a change, commit it and merge it through a
    pull request before continuing.
 
-4. **Tag the release** on the merge commit. Normally this is the promotion of a
-   tested release candidate, as described below. To tag a final release
-   directly:
+4. **Tag the release** on the merge commit, after its `NVCR` run passes. Normally
+   this is the promotion of a tested release candidate, as described below. To
+   tag a final release directly, tag that commit by its SHA, because `main` can
+   move on:
    ```bash
-   git tag -s v<VERSION> -m "Release v<VERSION>"
+   git tag -s v<VERSION> -m "Release v<VERSION>" <commit-whose-NVCR-run-passed>
    git push upstream v<VERSION>
    ```
 
 5. **The Release workflow runs**, in this order:
-   - **Tag NVCR** repoints `<tag>` at the `sha-<commit>` digest in both NGC
-     orgs. Nothing is uploaded.
-   - **Promote to GHCR** copies that digest to
-     `ghcr.io/dsx-ai-factory/cluster-api-provider-nico/controller:<tag>`, plus the
-     matching `sha-<commit>` tag, and records the digest in the job summary.
+   - **Image (NKE)** and **Image (DSX)** each build, attest, and verify the
+     tagged commit, then publish `<tag>` to their NGC org. **Image (NKE)** also
+     publishes that digest to GHCR as `<tag>` and `sha-<commit>`.
    - **SBOM** generates an SPDX SBOM per architecture, addressing each one by
      digest, and uploads them as workflow artifacts.
    - **Chart (NGC)** packages the native `capi-provider-nico` chart with
@@ -139,8 +134,8 @@ the central promoter to act on, which has no equivalent here.
      > and publishes.
 
    The jobs that reach NVCR are restricted to `dsx-ai-factory/cluster-api-provider-nico`,
-   and the GHCR promotion reads from NVCR, so the workflow no-ops in a fork —
-   including the GitHub Release, which depends on that promotion. Destinations
+   and GHCR is published by the NKE build, so the workflow does nothing in a
+   fork, including the GitHub Release, which depends on that build. Destinations
    and credentials come from the `nvcr` environment: the variables
    `NVCR_NKE_IMAGE`, `NVCR_DSX_IMAGE`, `DSX_NGC_ORG` and `DSX_NGC_TEAM`, and the
    secrets `NVCR_NKE_AUTH_TOKEN` and `NGC_REGISTRY_TOKEN_DSX`. A missing variable
@@ -153,12 +148,23 @@ the central promoter to act on, which has no equivalent here.
    - NVCR images: `<NVCR_NKE_IMAGE>:v<VERSION>` and `<NVCR_DSX_IMAGE>:v<VERSION>`
    - NGC chart: `ngc registry chart info <DSX_NGC_ORG>/<DSX_NGC_TEAM>/capi-provider-nico`
    - NKE chart: `helm pull oci://nvcr.io/j7sbcjl3qgta/capi-provider-nico --version <VERSION>`
-   - The digests agree, which is the point of promoting rather than rebuilding:
+   - The GHCR and NKE digests agree, because GHCR is published from the NKE
+     build:
 
      ```bash
      make crane
      bin/crane digest ghcr.io/dsx-ai-factory/cluster-api-provider-nico/controller:v<VERSION>
      bin/crane digest <NVCR_NKE_IMAGE>:v<VERSION>
+     ```
+
+   - The image is attested:
+
+     ```bash
+     gh attestation verify oci://ghcr.io/dsx-ai-factory/cluster-api-provider-nico/controller:v<VERSION> \
+       --repo dsx-ai-factory/cluster-api-provider-nico \
+       --source-ref refs/tags/v<VERSION> \
+       --signer-workflow dsx-ai-factory/dsx-github-actions/.github/workflows/attest-image.yml \
+       --predicate-type https://slsa.dev/provenance/v1
      ```
 
 ## Release candidates
@@ -172,9 +178,9 @@ make release-rc VERSION=v0.1.0-rc.1
 The target is a small wrapper around `git tag -s` and `git push`. It pushes to
 `origin` by default; set `RELEASE_REMOTE` to use another Git remote.
 
-A candidate takes the identical path a release does — same digest promoted to the
-same registries, a public GitHub prerelease, and clusterctl artifacts you can
-`clusterctl init` from. Iterate with `-rc.2` and so on. When the candidate is
+A candidate takes the same path a release does: its own attested build,
+published to the same registries, a public GitHub prerelease, and clusterctl
+artifacts you can `clusterctl init` from. Iterate with `-rc.2` and so on. When the candidate is
 good, promote it:
 
 ```bash
@@ -182,11 +188,12 @@ make promote-rc VERSION=v0.1.0-rc.1
 ```
 
 This derives `v0.1.0`, tags the commit referenced by `v0.1.0-rc.1`, and pushes
-the final tag. The release is therefore the same digest under a new name even
-if the candidate commit is no longer checked out.
+the final tag, even if the candidate commit is no longer checked out. The final
+tag builds that commit again, so it is the same source as the candidate, not
+necessarily the same digest.
 
 Candidate tags are kept, not deleted, so `v<VERSION>-rc.1` and `v<VERSION>` both
-remain resolvable and, on the same commit, identical.
+remain resolvable.
 
 ## Backport policy
 
