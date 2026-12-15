@@ -9,9 +9,6 @@ name: Image
 #
 #   main          NGC  sha-<commit>, edge, latest
 #   release tag   NGC  <tag>; with `ghcr`, also GHCR <tag>, sha-<commit>
-#
-# TODO: before this merges, repoint both pins from the head of
-# dsx-ai-factory/dsx-github-actions#143 to its merge commit.
 on:
   workflow_call:
     inputs:
@@ -186,7 +183,7 @@ jobs:
 
       - name: Build
         id: build
-        uses: dsx-ai-factory/dsx-github-actions/.github/actions/docker-build@e19fbd61281ceda99287739bc7c2e407d37ac42f
+        uses: dsx-ai-factory/dsx-github-actions/.github/actions/docker-build@5cf6a76f0cf1da65eb942d93666c433f5cdd41b0
         with:
           image: ${{ steps.meta.outputs.image }}
           tags: ${{ needs.plan.outputs.tags }}
@@ -232,7 +229,7 @@ jobs:
       packages: write
       id-token: write
       attestations: write
-    uses: dsx-ai-factory/dsx-github-actions/.github/workflows/attest-image.yml@e19fbd61281ceda99287739bc7c2e407d37ac42f
+    uses: dsx-ai-factory/dsx-github-actions/.github/workflows/attest-image.yml@5cf6a76f0cf1da65eb942d93666c433f5cdd41b0
     with:
       image: ${{ needs.build.outputs.image }}
       digest: ${{ needs.build.outputs.digest }}
