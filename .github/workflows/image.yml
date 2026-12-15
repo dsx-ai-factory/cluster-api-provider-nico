@@ -178,7 +178,8 @@ jobs:
               echo "::error::${ref} already exists. Re-run failed jobs to finish an interrupted release; delete the tag to rebuild it."
               exit 1
             fi
-            if ! grep -qi 'not found' <<< "${err}"; then
+            # Only buildx's missing-tag error counts; an auth failure can also say "Not Found".
+            if [[ "$(tail -n 1 <<< "${err}")" != *"${ref}: not found" ]]; then
               echo "::error::Could not check ${ref}: ${err}"
               exit 1
             fi
