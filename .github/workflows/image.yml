@@ -8,7 +8,7 @@ name: Image
 # orgs need different keys for the same registry.
 #
 #   main          NGC  sha-<commit>, edge, latest
-#   release tag   NGC  <tag>; with `ghcr`, also GHCR <tag>, sha-<commit>
+#   release tag   NGC  <tag>; with `ghcr`, also GHCR <tag>
 on:
   workflow_call:
     inputs:
@@ -79,7 +79,7 @@ jobs:
                 publish=true release=true tags="${GITHUB_REF_NAME}"
                 if [[ "${GHCR}" == true ]]; then
                   ghcr="${public}"
-                  ghcr_tags="${ghcr}:${GITHUB_REF_NAME}"$'\n'"${ghcr}:sha-${GITHUB_SHA}"
+                  ghcr_tags="${ghcr}:${GITHUB_REF_NAME}"
                 fi
               fi ;;
           esac

@@ -15,8 +15,9 @@ on:
 permissions: {}
 
 concurrency:
-  # Per commit on main, so a burst of merges cannot cancel a pending run.
-  group: NVCR-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || '' }}
+  # One group for main, so `edge` and `latest` move in commit order. A merge
+  # that arrives while a run waits replaces it, so that commit gets no image.
+  group: NVCR-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:

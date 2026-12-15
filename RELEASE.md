@@ -19,15 +19,20 @@ Releases are cut on demand. There is no fixed schedule.
 
 ## Registries and Publishing
 
-Every `main` commit and every release tag is built, attested, verified, and only
-then published, so the digest that is signed is the digest that ships. A release
-is therefore the same source as `edge`, not the same image, and an RC and its
-final release are not necessarily the same digest.
+Every image, from `main` or a release tag, is built, attested, verified, and
+only then published, so the digest that is signed is the digest that ships. A
+release is therefore the same source as `edge`, not the same image, and an RC
+and its final release are not necessarily the same digest.
+
+`main` runs one at a time, so `edge` and `latest` move in commit order. A merge
+that lands while another run waits replaces the waiting run, so in a burst of
+merges, a commit in the middle gets no `sha-<commit>` image. Tag a commit whose
+NVCR run passed.
 
 | Registry | Audience | Receives |
 | --- | --- | --- |
-| NVCR, at `NVCR_NKE_IMAGE` and `NVCR_DSX_IMAGE` | NVIDIA-internal | every `main` commit as `sha-<commit>`, `edge` and `latest`, plus every tag as `<tag>` |
-| `ghcr.io/dsx-ai-factory/cluster-api-provider-nico/controller` | ⚠️ see below | tagged versions only, release candidates included, as `<tag>` and `sha-<commit>` |
+| NVCR, at `NVCR_NKE_IMAGE` and `NVCR_DSX_IMAGE` | NVIDIA-internal | `main` commits as `sha-<commit>`, `edge` and `latest`, plus every tag as `<tag>` |
+| `ghcr.io/dsx-ai-factory/cluster-api-provider-nico/controller` | ⚠️ see below | tagged versions only, release candidates included, as `<tag>` |
 | `ghcr.io/dsx-ai-factory/cluster-api-provider-nico/charts` | ⚠️ see below | the Helm chart, as `capi-provider-nico` |
 
 ⚠️ **GHCR packages are not public yet.** This repository is `internal`, and a new
@@ -100,7 +105,7 @@ the NGC path out of them; verification matches by digest.
 5. **The Release workflow runs**, in this order:
    - **Image (NKE)** and **Image (DSX)** each build, attest, and verify the
      tagged commit, then publish `<tag>` to their NGC org. **Image (NKE)** also
-     publishes that digest to GHCR as `<tag>` and `sha-<commit>`.
+     publishes that digest to GHCR as `<tag>`.
    - **SBOM** generates an SPDX SBOM per architecture, addressing each one by
      digest, and uploads them as workflow artifacts.
    - **Chart (NGC)** packages the native `capi-provider-nico` chart with
