@@ -117,3 +117,60 @@ func TestExecStreamsInputWithoutChangingArguments(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCreateScopesControlPlaneAliasesAndClusterLabels(t *testing.T) {
+	for _, tc := range []struct {
+		name, hostname string
+		controlPlane   bool
+		wantAlias      string
+	}{
+		{name: "first cluster", hostname: "cluster-a-control-plane", controlPlane: true, wantAlias: "cluster-a-control-plane"},
+		{name: "second cluster", hostname: "cluster-b-control-plane", controlPlane: true, wantAlias: "cluster-b-control-plane"},
+		{name: "worker", hostname: "cluster-a-control-plane"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			startFailure := errors.New("stop before bootstrap")
+			var createArgs []string
+			backend := &Backend{run: func(_ context.Context, _ io.Reader, args ...string) ([]byte, error) {
+				switch args[0] {
+				case "create":
+					createArgs = slices.Clone(args)
+					return []byte("container-id"), nil
+				case "start":
+					return nil, startFailure
+				}
+				return nil, nil
+			}}
+			labels := map[string]string{controlPlaneHostnameLabel: tc.hostname, clusterLabel: "cluster-a"}
+			if tc.controlPlane {
+				labels[controlPlaneLabel] = "true"
+			}
+			if err := backend.Create(t.Context(), "instance-1", "machine-1", "", labels); !errors.Is(err, startFailure) {
+				t.Fatalf("Create() error = %v, want start failure", err)
+			}
+			index := slices.Index(createArgs, "--network-alias")
+			if tc.wantAlias == "" {
+				if index != -1 {
+					t.Fatal("worker must not receive a control-plane alias")
+				}
+			} else if index == -1 || createArgs[index+1] != tc.wantAlias {
+				t.Fatalf("create arguments = %q, want alias %q", createArgs, tc.wantAlias)
+			}
+			index = slices.Index(createArgs, "--label")
+			if index == -1 || createArgs[index+1] != clusterLabel+"=cluster-a" {
+				t.Fatalf("create arguments = %q, want cluster ownership label", createArgs)
+			}
+		})
+	}
+}
+
+func TestCreateRequiresControlPlaneHostnameLabel(t *testing.T) {
+	backend := &Backend{run: func(context.Context, io.Reader, ...string) ([]byte, error) {
+		t.Fatal("must reject the missing hostname before creating a container")
+		return nil, nil
+	}}
+	err := backend.Create(t.Context(), "instance-1", "machine-1", "", map[string]string{controlPlaneLabel: "true"})
+	if err == nil || !strings.Contains(err.Error(), controlPlaneHostnameLabel) {
+		t.Fatalf("Create() error = %v, want required hostname label error", err)
+	}
+}

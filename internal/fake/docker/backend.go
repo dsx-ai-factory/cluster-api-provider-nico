@@ -23,7 +23,9 @@ const (
 	defaultNetwork = "kind"
 	commandTimeout = 90 * time.Second
 
-	controlPlaneLabel = "capnico-fake/control-plane"
+	controlPlaneLabel         = "capnico-fake/control-plane"
+	controlPlaneHostnameLabel = "capnico-fake/control-plane-hostname"
+	clusterLabel              = "capnico-fake/cluster"
 )
 
 // Backend runs instances as containers on the kind Docker network.
@@ -34,8 +36,6 @@ type Backend struct {
 	Image string
 	// Network is the Docker network the container joins. It defaults to the kind network.
 	Network string
-	// ControlPlaneHostname is the network alias assigned to the control-plane container.
-	ControlPlaneHostname string
 }
 
 type cloudConfigFile struct {
@@ -69,10 +69,14 @@ func (b *Backend) Create(ctx context.Context, instanceID, machineName, userData 
 		"--volume", "/var", "--volume", "/lib/modules:/lib/modules:ro",
 	}
 	if labels[controlPlaneLabel] == "true" {
-		if b.ControlPlaneHostname == "" {
-			return fmt.Errorf("control-plane hostname is required")
+		hostname := labels[controlPlaneHostnameLabel]
+		if hostname == "" {
+			return fmt.Errorf("%s label is required for control-plane instances", controlPlaneHostnameLabel)
 		}
-		args = append(args, "--network-alias", b.ControlPlaneHostname)
+		args = append(args, "--network-alias", hostname)
+	}
+	if cluster := labels[clusterLabel]; cluster != "" {
+		args = append(args, "--label", clusterLabel+"="+cluster)
 	}
 	args = append(args, b.Image)
 	output, err := b.docker(ctx, nil, args...)
