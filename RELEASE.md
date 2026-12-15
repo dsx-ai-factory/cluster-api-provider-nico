@@ -19,15 +19,12 @@ Releases are cut on demand. There is no fixed schedule.
 
 ## Registries and Publishing
 
-Every image, from `main` or a release tag, is built, attested, verified, and
-only then published, so the digest that is signed is the digest that ships. A
-release is therefore the same source as `edge`, not the same image, and an RC
-and its final release are not necessarily the same digest.
+Every image is built, attested, and verified before it is published, so the
+signed digest is the digest that ships. Each tag builds its own image, so a
+release, its RC, and `edge` can differ in digest.
 
-`main` runs one at a time, so `edge` and `latest` move in commit order. A merge
-that lands while another run waits replaces the waiting run, so in a burst of
-merges, a commit in the middle gets no `sha-<commit>` image. Tag a commit whose
-NVCR run passed.
+`main` runs one at a time, so `edge` and `latest` move in commit order. In a
+burst of merges, a commit in the middle can get no image.
 
 | Registry | Audience | Receives |
 | --- | --- | --- |
@@ -50,18 +47,17 @@ image to `<repo>/controller` and the chart to `<repo>/charts`, and it would stop
 holding if either changed.
 
 Each NGC org gets its own build, because the orgs need different keys for the
-same registry, so their copies of a tag have different digests. GHCR gets the NKE
-build, and only for tags. Every build also leaves an unverified `candidate-*` tag
-in its NGC org.
+same registry. GHCR gets the NKE build, for tags only. Every build also leaves an
+unverified `candidate-*` tag in its NGC org.
 
 **A release tag is never rebuilt.** The build stops if `<tag>` already exists.
-**Re-run failed jobs** finishes an interrupted release; to rebuild one, delete
-its tags first.
+**Re-run failed jobs** finishes an interrupted release. To rebuild one, delete its
+tags first.
 
-`image.yml` calls the shared `docker-build` action and `attest-image.yml` workflow
-from [dsx-github-actions](https://github.com/dsx-ai-factory/dsx-github-actions).
-The attestations stay in GitHub's store and name the GHCR repository, which keeps
-the NGC path out of them; verification matches by digest.
+Attestations come from the shared
+[dsx-github-actions](https://github.com/dsx-ai-factory/dsx-github-actions)
+workflows. They stay in GitHub's store and name the GHCR repository, and
+verification matches by digest.
 
 ## Steps to release
 
@@ -93,10 +89,8 @@ the NGC path out of them; verification matches by digest.
    have passed. If step 2 required a change, commit it and merge it through a
    pull request before continuing.
 
-4. **Tag the release** on the merge commit, after its `NVCR` run passes. Normally
-   this is the promotion of a tested release candidate, as described below. To
-   tag a final release directly, tag that commit by its SHA, because `main` can
-   move on:
+4. **Tag the release** on a commit whose `NVCR` run passed, normally by promoting
+   a release candidate as described below. To tag directly, use the SHA:
    ```bash
    git tag -s v<VERSION> -m "Release v<VERSION>" <commit-whose-NVCR-run-passed>
    git push upstream v<VERSION>
@@ -138,9 +132,8 @@ the NGC path out of them; verification matches by digest.
      > Re-running the failed job also works — it finds the draft, re-uploads,
      > and publishes.
 
-   The jobs that reach NVCR are restricted to `dsx-ai-factory/cluster-api-provider-nico`,
-   and GHCR is published by the NKE build, so the workflow does nothing in a
-   fork, including the GitHub Release, which depends on that build. Destinations
+   The NVCR jobs run only in `dsx-ai-factory/cluster-api-provider-nico`, so the
+   workflow does nothing in a fork. Destinations
    and credentials come from the `nvcr` environment: the variables
    `NVCR_NKE_IMAGE`, `NVCR_DSX_IMAGE`, `DSX_NGC_ORG` and `DSX_NGC_TEAM`, and the
    secrets `NVCR_NKE_AUTH_TOKEN` and `NGC_REGISTRY_TOKEN_DSX`. A missing variable
@@ -192,10 +185,8 @@ good, promote it:
 make promote-rc VERSION=v0.1.0-rc.1
 ```
 
-This derives `v0.1.0`, tags the commit referenced by `v0.1.0-rc.1`, and pushes
-the final tag, even if the candidate commit is no longer checked out. The final
-tag builds that commit again, so it is the same source as the candidate, not
-necessarily the same digest.
+This tags the commit referenced by `v0.1.0-rc.1` as `v0.1.0` and pushes it, even
+if that commit is no longer checked out. The final tag builds that commit again.
 
 Candidate tags are kept, not deleted, so `v<VERSION>-rc.1` and `v<VERSION>` both
 remain resolvable.
