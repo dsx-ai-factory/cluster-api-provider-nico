@@ -81,36 +81,6 @@ jobs:
     secrets:
       NGC_TOKEN: ${{ secrets.NGC_REGISTRY_TOKEN_DSX }}
 
-  sbom:
-    name: SBOM (${{ matrix.arch }})
-    runs-on: linux-amd64-cpu16
-    needs: [image-nke]
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      packages: read
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [amd64, arm64]
-    steps:
-      - name: Login to GHCR
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      # By digest, so this runs on an amd64 runner for either architecture.
-      - name: Generate SPDX SBOM
-        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
-        with:
-          image: ${{ needs.image-nke.outputs.image }}@${{ needs.image-nke.outputs[format('digest-{0}', matrix.arch)] }}
-          format: spdx-json
-          artifact-name: cluster-api-provider-nico-sbom-linux-${{ matrix.arch }}.spdx.json
-          upload-artifact: true
-          upload-release-assets: false
-
   scan-image:
     name: Scan image (${{ matrix.arch }})
     runs-on: linux-amd64-cpu16
@@ -409,7 +379,7 @@ jobs:
   release:
     name: Create GitHub Release
     runs-on: linux-amd64-cpu16
-    needs: [image-nke, image-dsx, chart-ghcr, sbom]
+    needs: [image-nke, image-dsx, chart-ghcr]
     timeout-minutes: 15
     permissions:
       contents: write
@@ -439,12 +409,21 @@ jobs:
           CONTROLLER_IMG="${IMAGE}:${GITHUB_REF_NAME}" \
             make release-manifests
 
+      # The SBOMs the attestations signed, not a second scan.
       - name: Download SBOMs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: cluster-api-provider-nico-sbom-linux-*
-          path: out
+          artifact-ids: ${{ needs.image-nke.outputs.sbom-artifact-id }}
+          path: evidence
           merge-multiple: true
+
+      - name: Name SBOMs
+        shell: bash
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            cp "evidence/linux-${arch}.spdx.json" "out/cluster-api-provider-nico-sbom-linux-${arch}.spdx.json"
+          done
 
       - name: Malware scan the release artifacts
         uses: ./.github/actions/malware-scan

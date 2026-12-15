@@ -38,6 +38,9 @@ on:
         value: ${{ jobs.build.outputs.digest-amd64 }}
       digest-arm64:
         value: ${{ jobs.build.outputs.digest-arm64 }}
+      sbom-artifact-id:
+        description: Artifact holding the per-platform SPDX SBOMs that the attestations sign
+        value: ${{ jobs.build.outputs.sbom-artifact-id }}
 
 permissions: {}
 
@@ -203,7 +206,7 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
 
-      # The release SBOM and scan jobs address each architecture by digest.
+      # The release scan jobs address each architecture by digest.
       - name: Platform digests
         id: platforms
         if: needs.plan.outputs.release == 'true'

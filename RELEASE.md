@@ -100,8 +100,6 @@ verification matches by digest.
    - **Image (NKE)** and **Image (DSX)** each build, attest, and verify the
      tagged commit, then publish `<tag>` to their NGC org. **Image (NKE)** also
      publishes that digest to GHCR as `<tag>`.
-   - **SBOM** generates an SPDX SBOM per architecture, addressing each one by
-     digest, and uploads them as workflow artifacts.
    - **Chart (NGC)** packages the native `capi-provider-nico` chart with
      `manager.image.repository` pointing at the DSX image and pushes it to the
      NGC chart registry under `DSX_NGC_ORG`/`DSX_NGC_TEAM`.
@@ -115,8 +113,9 @@ verification matches by digest.
      otherwise surface only at install time.
    - **Create GitHub Release** creates the release as a **draft**, asks GitHub
      to generate notes from merged pull requests, and attaches the promoted
-     digest and the clusterctl provider artifacts `metadata.yaml` and
-     `infrastructure-components.yaml`. **Publish the release** then checks both
+     digest, the clusterctl provider artifacts `metadata.yaml` and
+     `infrastructure-components.yaml`, and the per-architecture SPDX SBOMs that
+     the attestations signed. **Publish the release** then checks the
      assets are present and publishes it. They run last so the release never
      advertises an image that has not landed yet.
 
