@@ -765,10 +765,16 @@ machine.
   that sets `spec.siteID` uses its own `spec.powerControlIdentityRef.name`
   instead.
 
+In either layout, a `NicoMachine` that needs its own
+`spec.powerControlIdentityRef` must have it before `spec.providerID` is set. The
+API rejects adding or changing the field afterwards.
+
 You can skip this credential. Without it, the `nico.nvidia.com/reboot` annotation
 first sends `GracefulRestart` with the regular credential. It falls back to a hard
 reboot only if NICo rejects that request or no workload Node boot ID changes within
-30 minutes. Refer to
+30 minutes. If CAPNICo has no NICo machine ID for the instance
+(`status.machineID` is empty), the annotation goes straight to a hard reboot.
+Refer to
 [machine reboot](https://github.com/dsx-ai-factory/cluster-api-provider-nico/blob/main/README.md#machine-reboot).
 
 ### What to Ask For
