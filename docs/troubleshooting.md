@@ -58,7 +58,9 @@ When `status.failureDomains` stays empty, check for
 
 - NICo returns 403. The identity lacks the `targetedInstanceCreation`
   capability for the site. This is not fatal. The cluster publishes no domains
-  and provisions normally, without failure-domain placement.
+  and provisions normally, without failure-domain placement. Refer to
+  [the tenant capability](getting-started.md#the-tenant-capability) for how to
+  grant it.
 - NICo returns 401. This is a credential problem, not a missing capability.
   Treat it like `TenantResolutionFailed` above.
 - No error appears at all. Check whether `NicoCluster.spec.failureDomainLabelKey`
