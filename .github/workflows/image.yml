@@ -1,0 +1,254 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+name: Image
+
+# Builds the controller image for one NGC org and, on `main` and release tags,
+# attests and publishes it in the same run. Called once per org, because the
+# orgs need different keys for the same registry.
+#
+#   main          NGC  sha-<commit>, edge, latest
+#   release tag   NGC  <tag>; with `ghcr`, also GHCR <tag>
+on:
+  workflow_call:
+    inputs:
+      image_var:
+        description: Variable in the nvcr environment that names the NGC image
+        type: string
+        required: true
+      release:
+        description: Publish a release tag; set only by release.yml, after it validates the release metadata
+        type: boolean
+        default: false
+      ghcr:
+        description: Also publish a release tag to GHCR
+        type: boolean
+        default: false
+    secrets:
+      NGC_TOKEN:
+        description: NGC key that can write the image; it resolves in the nvcr environment
+        required: false
+    outputs:
+      image:
+        description: GHCR image repository a `ghcr` release published to
+        value: ${{ jobs.plan.outputs.ghcr-image }}
+      digest:
+        value: ${{ jobs.build.outputs.digest }}
+      digest-amd64:
+        value: ${{ jobs.build.outputs.digest-amd64 }}
+      digest-arm64:
+        value: ${{ jobs.build.outputs.digest-arm64 }}
+      sbom-artifact-id:
+        description: Artifact holding the per-platform SPDX SBOMs that the attestations sign
+        value: ${{ jobs.build.outputs.sbom-artifact-id }}
+
+permissions: {}
+
+jobs:
+  plan:
+    if: github.repository == 'dsx-ai-factory/cluster-api-provider-nico'
+    name: Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+      release: ${{ steps.plan.outputs.release }}
+      tags: ${{ steps.plan.outputs.tags }}
+      ghcr-image: ${{ steps.plan.outputs.ghcr-image }}
+      ghcr-tags: ${{ steps.plan.outputs.ghcr-tags }}
+      public-image: ${{ steps.plan.outputs.public-image }}
+    steps:
+      - name: Choose what to publish
+        id: plan
+        shell: bash
+        env:
+          RELEASE: ${{ inputs.release }}
+          GHCR: ${{ inputs.ghcr }}
+        run: |
+          set -euo pipefail
+          publish=false release=false tags="" ghcr="" ghcr_tags=""
+          # Lowercased because GHCR rejects uppercase paths.
+          public="ghcr.io/${GITHUB_REPOSITORY,,}/controller"
+          case "${GITHUB_REF}" in
+            refs/heads/main)
+              publish=true tags="sha-${GITHUB_SHA}"$'\n'"edge"$'\n'"latest" ;;
+            refs/tags/v*)
+              # Dispatched on a tag without release.yml, it only builds.
+              if [[ "${RELEASE}" == true ]]; then
+                if ! [[ "${GITHUB_REF_NAME}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+                  echo "::error::${GITHUB_REF_NAME} is not a valid image tag"
+                  exit 1
+                fi
+                publish=true release=true tags="${GITHUB_REF_NAME}"
+                if [[ "${GHCR}" == true ]]; then
+                  ghcr="${public}"
+                  ghcr_tags="${ghcr}:${GITHUB_REF_NAME}"
+                fi
+              fi ;;
+          esac
+          {
+            echo "publish=${publish}"
+            echo "release=${release}"
+            echo "ghcr-image=${ghcr}"
+            echo "public-image=${public}"
+            printf 'tags<<EOF\n%s\nEOF\n' "${tags}"
+            printf 'ghcr-tags<<EOF\n%s\nEOF\n' "${ghcr_tags}"
+          } >> "${GITHUB_OUTPUT}"
+
+  build:
+    needs: [plan]
+    if: github.repository == 'dsx-ai-factory/cluster-api-provider-nico'
+    name: Build
+    runs-on: linux-amd64-cpu16
+    # An environment restricted to main and tags rejects every other ref, so
+    # only a run that publishes enters it.
+    environment: ${{ needs.plan.outputs.publish == 'true' && 'nvcr' || '' }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+      digest: ${{ steps.build.outputs.digest }}
+      digest-amd64: ${{ steps.platforms.outputs.digest-amd64 }}
+      digest-arm64: ${{ steps.platforms.outputs.digest-arm64 }}
+      tags: ${{ steps.build.outputs.tags }}
+      sbom-artifact-id: ${{ steps.build.outputs.sbom-artifact-id }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The docker-container driver runs BuildKit in its own container, so it
+      # does not inherit the daemon's registry-mirror configuration.
+      - name: Detect runner BuildKit config
+        id: buildkit
+        shell: bash
+        run: |
+          if [[ -r /etc/buildkit/buildkitd.toml ]]; then
+            echo "config=/etc/buildkit/buildkitd.toml" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Image name
+        id: meta
+        shell: bash
+        env:
+          PUBLISH: ${{ needs.plan.outputs.publish }}
+          VAR: ${{ inputs.image_var }}
+          IMAGE: ${{ vars[inputs.image_var] }}
+        run: |
+          set -euo pipefail
+          if [[ "${PUBLISH}" == true && -z "${IMAGE}" ]]; then
+            echo "::error::${VAR} is not set in the nvcr environment"
+            exit 1
+          fi
+          # A build that publishes nothing only needs a well-formed name.
+          echo "image=${IMAGE:-ghcr.io/${GITHUB_REPOSITORY}/controller}" >> "${GITHUB_OUTPUT}"
+
+      # A published release tag never moves to another digest.
+      - name: Login to NVCR
+        if: needs.plan.outputs.release == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: nvcr.io
+          username: "$oauthtoken"
+          password: ${{ secrets.NGC_TOKEN }}
+
+      - name: Login to GHCR
+        if: needs.plan.outputs.ghcr-image != ''
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Refuse an existing release tag
+        if: needs.plan.outputs.release == 'true'
+        shell: bash
+        env:
+          NGC: ${{ steps.meta.outputs.image }}
+          GHCR: ${{ needs.plan.outputs.ghcr-image }}
+        run: |
+          set -euo pipefail
+          refs=("${NGC}:${GITHUB_REF_NAME}")
+          [[ -z "${GHCR}" ]] || refs+=("${GHCR}:${GITHUB_REF_NAME}")
+          for ref in "${refs[@]}"; do
+            if err="$(docker buildx imagetools inspect --raw "${ref}" 2>&1 >/dev/null)"; then
+              echo "::error::${ref} already exists. Re-run failed jobs to finish an interrupted release; delete the tag to rebuild it."
+              exit 1
+            fi
+            # Only buildx's missing-tag error counts; an auth failure can also say "Not Found".
+            if [[ "$(tail -n 1 <<< "${err}")" != *"${ref}: not found" ]]; then
+              echo "::error::Could not check ${ref}: ${err}"
+              exit 1
+            fi
+          done
+
+      - name: Build
+        id: build
+        uses: dsx-ai-factory/dsx-github-actions/.github/actions/docker-build@5cf6a76f0cf1da65eb942d93666c433f5cdd41b0
+        with:
+          image: ${{ steps.meta.outputs.image }}
+          tags: ${{ needs.plan.outputs.tags }}
+          context: .
+          dockerfile: Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: ${{ needs.plan.outputs.publish }}
+          prepare-attestation: ${{ needs.plan.outputs.publish }}
+          buildkit-config: ${{ steps.buildkit.outputs.config }}
+          # One scope for both orgs' builds, which are the same image.
+          cache-scope: capnico-image
+          registry: nvcr.io
+          # `$oauthtoken` is NGC's literal username, not a variable reference.
+          username: "$oauthtoken"
+          password: ${{ secrets.NGC_TOKEN }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      # The release scan jobs address each architecture by digest.
+      - name: Platform digests
+        id: platforms
+        if: needs.plan.outputs.release == 'true'
+        shell: bash
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          raw="$(docker buildx imagetools inspect --raw "${IMAGE}@${DIGEST}")"
+          for arch in amd64 arm64; do
+            digest="$(jq -r --arg a "${arch}" '.manifests[] | select(.platform.architecture == $a) | .digest' <<< "${raw}")"
+            [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]
+            echo "digest-${arch}=${digest}" >> "${GITHUB_OUTPUT}"
+          done
+
+  attest:
+    needs: [plan, build]
+    if: github.repository == 'dsx-ai-factory/cluster-api-provider-nico' && needs.plan.outputs.publish == 'true'
+    name: Attest and publish
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    uses: dsx-ai-factory/dsx-github-actions/.github/workflows/attest-image.yml@5cf6a76f0cf1da65eb942d93666c433f5cdd41b0
+    with:
+      image: ${{ needs.build.outputs.image }}
+      digest: ${{ needs.build.outputs.digest }}
+      platforms: linux/amd64,linux/arm64
+      sbom_artifact_id: ${{ needs.build.outputs.sbom-artifact-id }}
+      # A `ghcr` release also publishes to GHCR, from the same verified digest.
+      tags: |
+        ${{ needs.build.outputs.tags }}
+        ${{ needs.plan.outputs.ghcr-tags }}
+      promote_image: ${{ needs.plan.outputs.ghcr-image }}
+      registry: nvcr.io
+      registry_username: $oauthtoken
+      attestation_store: github
+      # Keeps the internal NGC path out of attestations, readable with the repository.
+      subject_name: ${{ needs.plan.outputs.public-image }}
+      environment: nvcr
+    secrets:
+      REGISTRY_PASSWORD: ${{ secrets.NGC_TOKEN }}
