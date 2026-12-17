@@ -6,10 +6,8 @@
 # PR verify companion to `image-nvcr.yml`. Without this, a broken Dockerfile
 # would only surface after merge, when the publish build failed.
 #
-# The cache scope is shared with `image-nvcr.yml` on purpose: same Dockerfile,
-# same platforms, same build-args. This is the only workflow that writes it, so
-# verify builds warm the publish build rather than competing with it for the
-# repository's 10 GB cache budget.
+# Its per-architecture cache is its own: the publish build in `image.yml` is
+# multi-arch and keeps one scope, `capnico-image`.
 #
 # `push: false`, so this needs no registry credentials and no `packages` scope.
 #
