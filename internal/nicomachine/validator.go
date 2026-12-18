@@ -79,10 +79,14 @@ func validateInfiniBandInterfaces(instanceInterfaces []nicosdk.InfiniBandInterfa
 		if len(instanceInterfaces) != expectedCount {
 			return fmt.Errorf("instance has %d InfiniBand interfaces, expected %d", len(instanceInterfaces), expectedCount)
 		}
-		for _, instanceInterface := range instanceInterfaces {
-			if instanceInterface.GetPartitionId() != partitionID {
-				return fmt.Errorf("instance InfiniBand interface partition does not match")
+		expected := func(id int32) InfiniBandInterfaceKey {
+			return InfiniBandInterfaceKey{
+				PartitionID: partitionID, Device: capabilities.InfiniBandDeviceName,
+				DeviceInstanceSet: true, DeviceInstance: id, IsPhysicalSet: true, IsPhysical: true,
 			}
+		}
+		if !KeyedSlicesMatch(instanceInterfaces, capabilities.InfiniBandActiveDeviceIDs, InstanceInfiniBandInterfaceKey, expected) {
+			return fmt.Errorf("instance InfiniBand interfaces do not match the requested partition and active devices")
 		}
 		return nil
 	}
@@ -98,10 +102,13 @@ func validateNVLinkInterfaces(instanceInterfaces []nicosdk.NVLinkInterface, mach
 		if len(instanceInterfaces) != expectedCount {
 			return fmt.Errorf("instance has %d NVLink interfaces, expected %d", len(instanceInterfaces), expectedCount)
 		}
-		for _, instanceInterface := range instanceInterfaces {
-			if instanceInterface.GetNvLinkLogicalPartitionId() != partitionID {
-				return fmt.Errorf("instance NVLink interface partition does not match")
+		expected := func(id int32) NVLinkInterfaceKey {
+			return NVLinkInterfaceKey{
+				NVLinkLogicalPartitionID: partitionID, DeviceInstanceSet: true, DeviceInstance: id,
 			}
+		}
+		if !KeyedSlicesMatch(instanceInterfaces, capabilities.NVLinkActiveDeviceIDs, InstanceNVLinkInterfaceKey, expected) {
+			return fmt.Errorf("instance NVLink interfaces do not match the requested partition and active devices")
 		}
 		return nil
 	}
