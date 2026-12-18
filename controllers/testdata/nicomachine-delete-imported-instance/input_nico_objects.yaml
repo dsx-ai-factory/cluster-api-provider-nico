@@ -1,0 +1,13 @@
+instance_types:
+  resources:
+  - org: org-1
+    resource:
+      id: type-1
+instances:
+  resources:
+  - org: org-1
+    resource:
+      id: seeded-1
+      instanceTypeId: type-1
+      status: Ready
+      vpcId: vpc-1
