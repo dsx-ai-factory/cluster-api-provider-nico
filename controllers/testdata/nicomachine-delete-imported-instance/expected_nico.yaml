@@ -1,0 +1,44 @@
+instance_types:
+- org: org-1
+  resource:
+    id: type-1
+instances:
+- org: org-1
+  resource:
+    id: seeded-1
+    instanceTypeId: type-1
+    labels:
+      nvke.nvidia.com/vpc-id: vpc-1
+      nvke.nvidia.com/vpc-name: fake-vpc
+    status: Terminated
+    vpcId: vpc-1
+requests:
+- instance_id: seeded-1
+  operation: update-instance
+  org: org-1
+  update:
+    labels:
+      nvke.nvidia.com/vpc-id: vpc-1
+      nvke.nvidia.com/vpc-name: fake-vpc
+- instance_id: seeded-1
+  operation: delete-instance
+  org: org-1
+sites:
+- org: org-1
+  resource:
+    id: site-1
+    name: fake-site
+    org: org-1
+tenants:
+- org: org-1
+  resource:
+    id: tenant-1
+    org: org-1
+vpcs:
+- org: org-1
+  resource:
+    id: vpc-1
+    name: fake-vpc
+    org: org-1
+    siteId: site-1
+    tenantId: tenant-1

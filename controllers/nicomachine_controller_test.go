@@ -5,6 +5,7 @@ package controllers
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -86,6 +87,16 @@ func nicoMachineCaseSet(description, dirPrefix string, defineSteps func(*fixture
 
 			lock := new(sync.RWMutex)
 			reconcileLocks[tc] = lock
+			// Read the result after the fixture acquires the reconcile lock. The
+			// same machine key is processed serially by its controller.
+			var reconcileResult string
+			resultMachine, captureResult := tc.Input("input_capture_reconcile_result.txt")
+			resultMachine = strings.TrimSpace(resultMachine)
+			if captureResult {
+				tc.AddGolden("expected_reconcile_result.yaml", func(context.Context) (string, error) {
+					return reconcileResult, nil
+				})
+			}
 			wrap := func(next reconcile.Reconciler) reconcile.Reconciler {
 				return reconcile.Func(func(ctx context.Context, req reconcile.Request) (reconcile.Result, error) {
 					// Try to grab the write lock, if we can not we know
@@ -97,7 +108,11 @@ func nicoMachineCaseSet(description, dirPrefix string, defineSteps func(*fixture
 					}
 					defer lock.RUnlock()
 
-					return next.Reconcile(ctx, req)
+					result, err := next.Reconcile(ctx, req)
+					if captureResult && req.Namespace == testNamespace && req.Name == resultMachine {
+						reconcileResult = fmt.Sprintf("error: %t\nrequeueAfter: %s\n", err != nil, result.RequeueAfter)
+					}
+					return result, err
 				})
 			}
 			startReconcilers(ctx, tc, workloadFactory, wrap)
