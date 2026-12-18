@@ -417,7 +417,10 @@ func (r *NicoMachineReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 			instanceType, err = nicoClient.GetInstanceTypeWithAllocationStats(ctx, instanceTypeID)
 			if err != nil {
 				setMachineProvisionedFalse(&nicoMachine, nicoErrorReason(err, clusterv1.InspectionFailedReason), fmt.Sprintf("failed to inspect instance type: %s", err.Error()))
-				return ctrl.Result{}, nil
+				if errors.Is(err, nico.ErrNotFound) {
+					return ctrl.Result{RequeueAfter: instanceTypeUnavailableWait}, nil
+				}
+				return ctrl.Result{}, fmt.Errorf("failed to inspect instance type %q: %w", instanceTypeID, err)
 			}
 		}
 		if err := nicomachine.ValidateInstance(instance, nicoMachine, instanceType); err != nil {
