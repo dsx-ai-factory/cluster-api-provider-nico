@@ -36,11 +36,21 @@ type InstanceTypeCapabilities struct {
 // ValidatePartitionSupport verifies that the instance type can satisfy the
 // requested partition expansions.
 func (c InstanceTypeCapabilities) ValidatePartitionSupport(spec infrav1.NicoMachineSpec) error {
-	if spec.InfinibandPartitionID != "" && !c.InfiniBandSupported {
-		return fmt.Errorf("instance type %q does not support InfiniBand", spec.InstanceTypeID)
+	if spec.InfinibandPartitionID != "" {
+		if !c.InfiniBandSupported {
+			return fmt.Errorf("instance type %q does not support InfiniBand", spec.InstanceTypeID)
+		}
+		if len(c.InfiniBandActiveDeviceIDs) == 0 {
+			return fmt.Errorf("instance type %q has no active InfiniBand devices", spec.InstanceTypeID)
+		}
 	}
-	if spec.NVLinkLogicalPartitionID != "" && !c.NVLinkSupported {
-		return fmt.Errorf("instance type %q does not support NVLink", spec.InstanceTypeID)
+	if spec.NVLinkLogicalPartitionID != "" {
+		if !c.NVLinkSupported {
+			return fmt.Errorf("instance type %q does not support NVLink", spec.InstanceTypeID)
+		}
+		if len(c.NVLinkActiveDeviceIDs) == 0 {
+			return fmt.Errorf("instance type %q has no active NVLink devices", spec.InstanceTypeID)
+		}
 	}
 	return nil
 }
