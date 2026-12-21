@@ -75,7 +75,7 @@ func validateInterfaces(instanceInterfaces []nicosdk.Interface, machineInterface
 
 func validateInfiniBandInterfaces(instanceInterfaces []nicosdk.InfiniBandInterface, machineInterfaces []infrav1.NicoMachineInfiniBandInterface, partitionID string, capabilities InstanceTypeCapabilities) error {
 	if partitionID != "" {
-		expectedCount := len(capabilities.InfiniBandActiveDeviceIDs)
+		expectedCount := len(capabilities.InfiniBandActiveDevices)
 		if len(instanceInterfaces) != expectedCount {
 			return fmt.Errorf("instance has %d InfiniBand interfaces, expected %d", len(instanceInterfaces), expectedCount)
 		}

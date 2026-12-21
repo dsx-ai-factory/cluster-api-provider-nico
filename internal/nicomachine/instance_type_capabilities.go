@@ -23,14 +23,19 @@ const (
 	nvLinkCapabilityMarker = "nvlink"
 )
 
+// InfiniBandDevice identifies a port within a named NICo capability.
+type InfiniBandDevice struct {
+	Name     string
+	Instance int32
+}
+
 // InstanceTypeCapabilities contains the device information needed to expand
 // partition-level NicoMachine requests.
 type InstanceTypeCapabilities struct {
-	InfiniBandDeviceName      string
-	InfiniBandActiveDeviceIDs []int32
-	InfiniBandSupported       bool
-	NVLinkActiveDeviceIDs     []int32
-	NVLinkSupported           bool
+	InfiniBandActiveDevices []InfiniBandDevice
+	InfiniBandSupported     bool
+	NVLinkActiveDeviceIDs   []int32
+	NVLinkSupported         bool
 }
 
 // ValidatePartitionSupport verifies that the instance type can satisfy the
@@ -40,7 +45,7 @@ func (c InstanceTypeCapabilities) ValidatePartitionSupport(spec infrav1.NicoMach
 		if !c.InfiniBandSupported {
 			return fmt.Errorf("instance type %q does not support InfiniBand", spec.InstanceTypeID)
 		}
-		if len(c.InfiniBandActiveDeviceIDs) == 0 {
+		if len(c.InfiniBandActiveDevices) == 0 {
 			return fmt.Errorf("instance type %q has no active InfiniBand devices", spec.InstanceTypeID)
 		}
 	}
@@ -63,19 +68,28 @@ func ParseInstanceTypeCapabilities(instanceType *nicosdk.InstanceType) InstanceT
 	}
 
 	result := InstanceTypeCapabilities{}
+	var gpuOffset int64
 
 	for _, capability := range instanceType.GetMachineCapabilities() {
-		activeDeviceIDs := getActiveDeviceIDs(capability)
-		deviceName := capability.GetName()
-
 		if isInfiniBandCapability(capability) {
-			result.InfiniBandDeviceName = deviceName
-			result.InfiniBandActiveDeviceIDs = activeDeviceIDs
 			result.InfiniBandSupported = true
+			for _, id := range getActiveDeviceIDs(capability) {
+				result.InfiniBandActiveDevices = append(result.InfiniBandActiveDevices, InfiniBandDevice{
+					Name: capability.GetName(), Instance: id,
+				})
+			}
 		}
 		if isNVLinkCapability(capability) {
-			result.NVLinkActiveDeviceIDs = activeDeviceIDs
 			result.NVLinkSupported = true
+			// NICo numbers NVLink GPU indices across all capability rows.
+			for _, id := range getActiveDeviceIDs(capability) {
+				index := gpuOffset + int64(id)
+				if index > math.MaxInt32 {
+					break
+				}
+				result.NVLinkActiveDeviceIDs = append(result.NVLinkActiveDeviceIDs, int32(index))
+			}
+			gpuOffset += int64(capability.GetCount())
 		}
 	}
 

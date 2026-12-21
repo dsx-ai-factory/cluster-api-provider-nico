@@ -1204,12 +1204,12 @@ func buildInstanceCreateRequest(
 
 func buildInfiniBandInterfaces(spec infrav1.NicoMachineSpec, capabilities nicomachine.InstanceTypeCapabilities) []nicosdk.InfiniBandInterfaceCreateRequest {
 	if spec.InfinibandPartitionID != "" {
-		interfaces := make([]nicosdk.InfiniBandInterfaceCreateRequest, 0, len(capabilities.InfiniBandActiveDeviceIDs))
-		for _, deviceID := range capabilities.InfiniBandActiveDeviceIDs {
+		interfaces := make([]nicosdk.InfiniBandInterfaceCreateRequest, 0, len(capabilities.InfiniBandActiveDevices))
+		for _, device := range capabilities.InfiniBandActiveDevices {
 			req := nicosdk.NewInfiniBandInterfaceCreateRequest()
 			req.SetPartitionId(spec.InfinibandPartitionID)
-			req.SetDevice(capabilities.InfiniBandDeviceName)
-			req.SetDeviceInstance(deviceID)
+			req.SetDevice(device.Name)
+			req.SetDeviceInstance(device.Instance)
 			req.SetIsPhysical(true)
 			interfaces = append(interfaces, *req)
 		}
