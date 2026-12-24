@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 Yunova Co., Ltd. All rights reserved.
+instance_types:
+  resources:
+  - org: org-1
+    resource:
+      allocationStats:
+        total: 1
+        unused: 1
+        unusedUsable: 1
+        used: 0
+      id: type-1
+      machineCapabilities:
+      - type: GPU
+        deviceType: NVLink
+        count: 0
