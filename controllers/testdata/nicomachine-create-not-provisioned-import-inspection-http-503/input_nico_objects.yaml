@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 Yunova Co., Ltd. All rights reserved.
+instance_types:
+  statusCode: 503
+instances:
+  resources:
+  - org: org-1
+    resource:
+      id: seeded-1
+      instanceTypeId: type-1
+      status: Ready
+      vpcId: vpc-1
