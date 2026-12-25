@@ -131,7 +131,7 @@ jobs:
 
       - name: Upload SARIF
         if: always() && steps.scan.outputs.sarif != ''
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: ${{ steps.scan.outputs.sarif }}
           category: grype-release-${{ matrix.arch }}
@@ -500,7 +500,7 @@ jobs:
 
       - name: Create GitHub Release
         id: release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           name: ${{ github.ref_name }}
           body: ${{ steps.release-body.outputs.body }}
