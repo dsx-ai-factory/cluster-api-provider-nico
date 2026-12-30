@@ -69,20 +69,20 @@ commands are not listed, because they are not distributed.
 | [github.com/prometheus/procfs](https://github.com/prometheus/procfs/blob/v0.21.1/LICENSE) | Apache-2.0 | github.com/prometheus/procfs@v0.21.1 |
 | [github.com/spf13/pflag](https://github.com/spf13/pflag/blob/v1.0.10/LICENSE) | BSD-3-Clause | github.com/spf13/pflag@v1.0.10 |
 | [github.com/x448/float16](https://github.com/x448/float16/blob/v0.8.4/LICENSE) | MIT | github.com/x448/float16@v0.8.4 |
-| [go.opentelemetry.io/auto/sdk](https://github.com/open-telemetry/opentelemetry-go-instrumentation/blob/sdk/v1.2.1/sdk/LICENSE) | Apache-2.0 | go.opentelemetry.io/auto/sdk@v1.2.1 |
+| [go.opentelemetry.io/auto/sdk](https://github.com/open-telemetry/opentelemetry-go-instrumentation/blob/sdk/v1.2.2/sdk/LICENSE) | Apache-2.0 | go.opentelemetry.io/auto/sdk@v1.2.2 |
 | [go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp](https://github.com/open-telemetry/opentelemetry-go-contrib/blob/instrumentation/net/http/otelhttp/v0.70.0/instrumentation/net/http/otelhttp/LICENSE) | Apache-2.0 / BSD-3-Clause | go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp@v0.70.0 |
-| [go.opentelemetry.io/otel](https://github.com/open-telemetry/opentelemetry-go/blob/v1.47.0/LICENSE) | Apache-2.0 / BSD-3-Clause | go.opentelemetry.io/otel@v1.47.0 |
-| [go.opentelemetry.io/otel/exporters/otlp/otlptrace](https://github.com/open-telemetry/opentelemetry-go/blob/exporters/otlp/otlptrace/v1.45.0/exporters/otlp/otlptrace/LICENSE) | Apache-2.0 / BSD-3-Clause | go.opentelemetry.io/otel/exporters/otlp/otlptrace@v1.45.0 |
+| [go.opentelemetry.io/otel](https://github.com/open-telemetry/opentelemetry-go/blob/v1.48.0/LICENSE) | Apache-2.0 / BSD-3-Clause | go.opentelemetry.io/otel@v1.48.0 |
+| [go.opentelemetry.io/otel/exporters/otlp/otlptrace](https://github.com/open-telemetry/opentelemetry-go/blob/exporters/otlp/otlptrace/v1.48.0/exporters/otlp/otlptrace/LICENSE) | Apache-2.0 / BSD-3-Clause | go.opentelemetry.io/otel/exporters/otlp/otlptrace@v1.48.0 |
 | [go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc](https://github.com/open-telemetry/opentelemetry-go/blob/exporters/otlp/otlptrace/otlptracegrpc/v1.45.0/exporters/otlp/otlptrace/otlptracegrpc/LICENSE) | Apache-2.0 / BSD-3-Clause | go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc@v1.45.0 |
-| [go.opentelemetry.io/otel/log](https://github.com/open-telemetry/opentelemetry-go/blob/log/v1.47.0/log/LICENSE) | Apache-2.0 / BSD-3-Clause | go.opentelemetry.io/otel/log@v1.47.0 |
-| [go.opentelemetry.io/otel/metric](https://github.com/open-telemetry/opentelemetry-go/blob/metric/v1.47.0/metric/LICENSE) | Apache-2.0 / BSD-3-Clause | go.opentelemetry.io/otel/metric@v1.47.0 |
-| [go.opentelemetry.io/otel/sdk](https://github.com/open-telemetry/opentelemetry-go/blob/sdk/v1.47.0/sdk/LICENSE) | Apache-2.0 / BSD-3-Clause | go.opentelemetry.io/otel/sdk@v1.47.0 |
-| [go.opentelemetry.io/otel/trace](https://github.com/open-telemetry/opentelemetry-go/blob/trace/v1.47.0/trace/LICENSE) | Apache-2.0 / BSD-3-Clause | go.opentelemetry.io/otel/trace@v1.47.0 |
+| [go.opentelemetry.io/otel/log](https://github.com/open-telemetry/opentelemetry-go/blob/log/v1.48.0/log/LICENSE) | Apache-2.0 / BSD-3-Clause | go.opentelemetry.io/otel/log@v1.48.0 |
+| [go.opentelemetry.io/otel/metric](https://github.com/open-telemetry/opentelemetry-go/blob/metric/v1.48.0/metric/LICENSE) | Apache-2.0 / BSD-3-Clause | go.opentelemetry.io/otel/metric@v1.48.0 |
+| [go.opentelemetry.io/otel/sdk](https://github.com/open-telemetry/opentelemetry-go/blob/sdk/v1.48.0/sdk/LICENSE) | Apache-2.0 / BSD-3-Clause | go.opentelemetry.io/otel/sdk@v1.48.0 |
+| [go.opentelemetry.io/otel/trace](https://github.com/open-telemetry/opentelemetry-go/blob/trace/v1.48.0/trace/LICENSE) | Apache-2.0 / BSD-3-Clause | go.opentelemetry.io/otel/trace@v1.48.0 |
 | [go.opentelemetry.io/proto/otlp](https://github.com/open-telemetry/opentelemetry-proto-go/blob/otlp/v1.11.0/otlp/LICENSE) | Apache-2.0 | — |
 | [go.uber.org/multierr](https://github.com/uber-go/multierr/blob/v1.11.0/LICENSE.txt) | MIT | go.uber.org/multierr@v1.11.0 |
 | [go.uber.org/zap](https://github.com/uber-go/zap/blob/v1.27.1/LICENSE) | MIT | go.uber.org/zap@v1.27.1 |
 | [go.yaml.in/yaml/v2](https://github.com/yaml/go-yaml/blob/v2.4.4/LICENSE) | Apache-2.0 | go.yaml.in/yaml/v2@v2.4.4 |
-| [go.yaml.in/yaml/v3](https://github.com/yaml/go-yaml/blob/v3.0.5/LICENSE) | MIT | go.yaml.in/yaml/v3@v3.0.5 |
+| [go.yaml.in/yaml/v3](https://github.com/yaml/go-yaml/blob/v3.0.6/LICENSE) | MIT | go.yaml.in/yaml/v3@v3.0.6 |
 | [go.yaml.in/yaml/v4](https://github.com/yaml/go-yaml/blob/v4.0.0-rc.6/LICENSE) | Apache-2.0 | go.yaml.in/yaml/v4@v4.0.0-rc.6 |
 | [golang.org/x/net](https://cs.opensource.google/go/x/net/+/v0.64.0:LICENSE) | BSD-3-Clause | — |
 | [golang.org/x/oauth2](https://cs.opensource.google/go/x/oauth2/+/v0.37.0:LICENSE) | BSD-3-Clause | golang.org/x/oauth2@v0.37.0 |
@@ -95,7 +95,7 @@ commands are not listed, because they are not distributed.
 | [google.golang.org/genproto/googleapis/api/httpbody](https://github.com/googleapis/go-genproto/blob/6ac0973c030d/googleapis/api/LICENSE) | Apache-2.0 | google.golang.org/genproto/googleapis/api@v0.0.0-20260803160001-6ac0973c030d |
 | [google.golang.org/genproto/googleapis/rpc](https://github.com/googleapis/go-genproto/blob/6ac0973c030d/googleapis/rpc/LICENSE) | Apache-2.0 | — |
 | [google.golang.org/grpc](https://github.com/grpc/grpc-go/blob/v1.83.2/LICENSE) | Apache-2.0 | google.golang.org/grpc@v1.83.2 |
-| [google.golang.org/protobuf](https://github.com/protocolbuffers/protobuf-go/blob/f2248ac996af/LICENSE) | BSD-3-Clause | — |
+| [google.golang.org/protobuf](https://github.com/protocolbuffers/protobuf-go/blob/v1.36.12/LICENSE) | BSD-3-Clause | — |
 | [gopkg.in/evanphx/json-patch.v4](https://github.com/evanphx/json-patch/blob/v4.13.0/LICENSE) | BSD-3-Clause | gopkg.in/evanphx/json-patch.v4@v4.13.0 |
 | [gopkg.in/inf.v0](https://github.com/go-inf/inf/blob/v0.9.1/LICENSE) | BSD-3-Clause | gopkg.in/inf.v0@v0.9.1 |
 | [gopkg.in/validator.v2](https://github.com/go-validator/validator/blob/v2.0.1/LICENSE) | Apache-2.0 | gopkg.in/validator.v2@v2.0.1 |
