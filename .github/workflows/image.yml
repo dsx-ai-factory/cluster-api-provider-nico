@@ -187,7 +187,7 @@ jobs:
 
       - name: Build
         id: build
-        uses: dsx-ai-factory/dsx-github-actions/.github/actions/docker-build@5cf6a76f0cf1da65eb942d93666c433f5cdd41b0
+        uses: dsx-ai-factory/dsx-github-actions/.github/actions/docker-build@9feb7daee2057038ba897cc38bf9b5e7bcdef1f3
         with:
           image: ${{ steps.meta.outputs.image }}
           tags: ${{ needs.plan.outputs.tags }}
@@ -233,7 +233,7 @@ jobs:
       packages: write
       id-token: write
       attestations: write
-    uses: dsx-ai-factory/dsx-github-actions/.github/workflows/attest-image.yml@5cf6a76f0cf1da65eb942d93666c433f5cdd41b0
+    uses: dsx-ai-factory/dsx-github-actions/.github/workflows/attest-image.yml@9feb7daee2057038ba897cc38bf9b5e7bcdef1f3
     with:
       image: ${{ needs.build.outputs.image }}
       digest: ${{ needs.build.outputs.digest }}
